@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <initializer_list>
 #include <span>
+#include <string>
 #include <string_view>
 #include <type_traits>
 #include <vector>
@@ -144,6 +145,7 @@ class Device final
 // Device queries/availability
 [[nodiscard]] std::uint32_t device_count(DeviceType type);
 [[nodiscard]] bool is_device_available(Device device);
+[[nodiscard]] std::string device_name(Device device);
 
 // User-facing structure for Tensor specifications
 struct TensorOptions final

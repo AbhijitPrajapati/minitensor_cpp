@@ -108,6 +108,14 @@ TEST(DeviceTest, DefaultsToCpuZeroAndPreservesIndices)
     EXPECT_NE(indexed, default_device);
 }
 
+TEST(DeviceTest, NamesDevicesPreservingIndices)
+{
+    EXPECT_EQ(device_name(Device::cpu()), "cpu");
+    EXPECT_EQ(device_name(Device::cpu(3)), "cpu:3");
+    EXPECT_EQ(device_name(Device::cuda()), "cuda:0");
+    EXPECT_EQ(device_name(Device::cuda(3)), "cuda:3");
+}
+
 TEST(DeviceTest, ReportsOnlyCpuZeroAsAvailable)
 {
     EXPECT_EQ(device_count(DeviceType::Cpu), 1U);

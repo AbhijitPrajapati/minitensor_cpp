@@ -5,6 +5,7 @@
 #include <limits>
 #include <span>
 #include <stdexcept>
+#include <string>
 #include <string_view>
 #include <utility>
 #include <vector>
@@ -148,5 +149,17 @@ std::uint32_t device_count(DeviceType type)
 bool is_device_available(Device device)
 {
     return device.index() < device_count(device.type());
+}
+
+std::string device_name(Device device)
+{
+    switch (device.type())
+    {
+    case DeviceType::Cpu:
+        return device.index() == 0 ? "cpu" : "cpu:" + std::to_string(device.index());
+    case DeviceType::Cuda:
+        return "cuda:" + std::to_string(device.index());
+    }
+    throw std::invalid_argument{"unrecognized device type"};
 }
 } // namespace minitensor
