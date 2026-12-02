@@ -11,7 +11,8 @@
 
 #include <minitensor/types.hpp>
 
-#include "tensor/backend/cpu/detail/buffer_access.hpp"
+#include "tensor/backend/buffer_access.hpp"
+#include "tensor/backend/cpu/cpu_buffer.hpp"
 #include "tensor/backend/cpu/iteration/elementwise.hpp"
 #include "tensor/backend/dtype_dispatch.hpp"
 #include "tensor/dispatch/kernel_key.hpp"
@@ -54,8 +55,8 @@ void unary_elementwise(const TensorView &input, MutableTensorView output, Operat
         return;
     }
 
-    const T *input_data = data<T>(input);
-    T *output_data = data<T>(output);
+    const T *input_data = data<T, CpuBuffer>(input);
+    T *output_data = data<T, CpuBuffer>(output);
     const auto input_offset = static_cast<std::size_t>(input.layout().offset());
     const auto output_offset = static_cast<std::size_t>(output.layout().offset());
     const Shape::size_type numel = output_shape.numel();
@@ -115,9 +116,9 @@ void binary_elementwise(const TensorView &lhs, const TensorView &rhs, MutableTen
         return;
     }
 
-    const T *lhs_data = data<T>(lhs);
-    const T *rhs_data = data<T>(rhs);
-    T *output_data = data<T>(output);
+    const T *lhs_data = data<T, CpuBuffer>(lhs);
+    const T *rhs_data = data<T, CpuBuffer>(rhs);
+    T *output_data = data<T, CpuBuffer>(output);
     const auto output_offset = static_cast<std::size_t>(output.layout().offset());
     const Shape::size_type numel = output_shape.numel();
 

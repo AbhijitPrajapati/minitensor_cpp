@@ -7,7 +7,8 @@
 
 #include <minitensor/types.hpp>
 
-#include "tensor/backend/cpu/detail/buffer_access.hpp"
+#include "tensor/backend/buffer_access.hpp"
+#include "tensor/backend/cpu/cpu_buffer.hpp"
 #include "tensor/backend/cpu/iteration/matmul.hpp"
 #include "tensor/backend/dtype_dispatch.hpp"
 #include "tensor/dispatch/kernel_key.hpp"
@@ -32,9 +33,9 @@ void dot(const TensorView &lhs, const TensorView &rhs, MutableTensorView output)
     assert(output.shape().is_scalar());
     assert(lhs.shape()[0] == rhs.shape()[0]);
 
-    const T *lhs_data = data<T>(lhs);
-    const T *rhs_data = data<T>(rhs);
-    T *output_data = data<T>(output);
+    const T *lhs_data = data<T, CpuBuffer>(lhs);
+    const T *rhs_data = data<T, CpuBuffer>(rhs);
+    T *output_data = data<T, CpuBuffer>(output);
 
     Layout::offset_type lhs_offset = lhs.layout().offset();
     Layout::offset_type rhs_offset = rhs.layout().offset();
@@ -66,9 +67,9 @@ void gemv(const TensorView &matrix, const TensorView &vector, MutableTensorView 
     assert(vector.shape().rank() == 1);
     assert(plan.column_count() == 1);
 
-    const T *matrix_data = data<T>(matrix);
-    const T *vector_data = data<T>(vector);
-    T *output_data = data<T>(output);
+    const T *matrix_data = data<T, CpuBuffer>(matrix);
+    const T *vector_data = data<T, CpuBuffer>(vector);
+    T *output_data = data<T, CpuBuffer>(output);
 
     const MatmulPlan::MatrixStrides &matrix_strides = plan.lhs_strides();
     const MatmulPlan::MatrixStrides &vector_strides = plan.rhs_strides();
@@ -141,9 +142,9 @@ void vector_matrix(const TensorView &vector, const TensorView &matrix, MutableTe
     assert(matrix.shape().rank() >= 2);
     assert(plan.row_count() == 1);
 
-    const T *vector_data = data<T>(vector);
-    const T *matrix_data = data<T>(matrix);
-    T *output_data = data<T>(output);
+    const T *vector_data = data<T, CpuBuffer>(vector);
+    const T *matrix_data = data<T, CpuBuffer>(matrix);
+    T *output_data = data<T, CpuBuffer>(output);
 
     const MatmulPlan::MatrixStrides &vector_strides = plan.lhs_strides();
     const MatmulPlan::MatrixStrides &matrix_strides = plan.rhs_strides();
@@ -213,9 +214,9 @@ void gemm(const TensorView &lhs, const TensorView &rhs, MutableTensorView output
     assert(lhs.shape().rank() >= 2);
     assert(rhs.shape().rank() >= 2);
 
-    const T *lhs_data = data<T>(lhs);
-    const T *rhs_data = data<T>(rhs);
-    T *output_data = data<T>(output);
+    const T *lhs_data = data<T, CpuBuffer>(lhs);
+    const T *rhs_data = data<T, CpuBuffer>(rhs);
+    T *output_data = data<T, CpuBuffer>(output);
 
     const MatmulPlan::MatrixStrides &lhs_strides = plan.lhs_strides();
     const MatmulPlan::MatrixStrides &rhs_strides = plan.rhs_strides();

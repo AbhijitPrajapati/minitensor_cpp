@@ -11,7 +11,8 @@
 #include <cuda_runtime.h>
 #include <minitensor/types.hpp>
 
-#include "tensor/backend/cuda/detail/buffer_access.hpp"
+#include "tensor/backend/buffer_access.hpp"
+#include "tensor/backend/cuda/cuda_buffer.hpp"
 #include "tensor/backend/cuda/detail/cuda_check.hpp"
 #include "tensor/backend/cuda/detail/device_guard.hpp"
 #include "tensor/backend/cuda/iteration/matmul.hpp"
@@ -106,7 +107,7 @@ void run_matmul(DeviceRuntime &runtime, const Primitive &primitive, std::span<co
     }
 
     dispatch_floating_dtype(output.dtype(), [&]<typename T>(std::type_identity<T>) {
-        T *destination = data<T>(output) + plan.output_offset();
+        T *destination = data<T, CudaBuffer>(output) + plan.output_offset();
         // An empty contraction still has nonempty, zero-valued output.
         if (plan.contraction_size() == 0)
         {
@@ -116,10 +117,10 @@ void run_matmul(DeviceRuntime &runtime, const Primitive &primitive, std::span<co
         constexpr unsigned int threads = 256;
         constexpr std::size_t max_blocks = 65535;
         const auto blocks = static_cast<unsigned int>(std::min(count / threads + (count % threads != 0), max_blocks));
-        matmul_kernel<T><<<blocks, threads>>>(data<T>(lhs), data<T>(rhs), destination, count, plan.row_count(),
-                                              plan.column_count(), plan.contraction_size(), plan.lhs_strides(),
-                                              plan.rhs_strides(), batch_extents, batch_strides, batch_rank,
-                                              plan.lhs_batch_layout().offset(), plan.rhs_batch_layout().offset());
+        matmul_kernel<T><<<blocks, threads>>>(
+            data<T, CudaBuffer>(lhs), data<T, CudaBuffer>(rhs), destination, count, plan.row_count(),
+            plan.column_count(), plan.contraction_size(), plan.lhs_strides(), plan.rhs_strides(), batch_extents,
+            batch_strides, batch_rank, plan.lhs_batch_layout().offset(), plan.rhs_batch_layout().offset());
         cuda_check(cudaGetLastError(), "launch matmul kernel");
     });
     cuda_check(cudaStreamSynchronize(nullptr), "complete matmul kernel");

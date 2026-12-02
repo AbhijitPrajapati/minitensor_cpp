@@ -13,7 +13,8 @@
 #include <cuda_runtime.h>
 #include <math_constants.h>
 
-#include "tensor/backend/cuda/detail/buffer_access.hpp"
+#include "tensor/backend/buffer_access.hpp"
+#include "tensor/backend/cuda/cuda_buffer.hpp"
 #include "tensor/backend/cuda/detail/cuda_check.hpp"
 #include "tensor/backend/cuda/detail/device_guard.hpp"
 #include "tensor/backend/cuda/iteration/reduction.hpp"
@@ -151,10 +152,10 @@ void run_reduction(DeviceRuntime &runtime, const Primitive &primitive, std::span
     }
     const auto blocks = static_cast<unsigned int>(std::min<std::size_t>(plan.output_size(), 65535));
     dispatch_floating_dtype(output.dtype(), [&]<typename T>(std::type_identity<T>) {
-        const T *source = plan.reduction_size() == 0 ? nullptr : data<T>(input);
-        reduction_kernel<T><<<blocks, reduction_threads>>>(source, data<T>(output) + output.layout().offset(),
-                                                           plan.output_size(), geometry, static_cast<T>(empty_value),
-                                                           operation);
+        const T *source = plan.reduction_size() == 0 ? nullptr : data<T, CudaBuffer>(input);
+        reduction_kernel<T>
+            <<<blocks, reduction_threads>>>(source, data<T, CudaBuffer>(output) + output.layout().offset(),
+                                            plan.output_size(), geometry, static_cast<T>(empty_value), operation);
         cuda_check(cudaGetLastError(), "launch reduction kernel");
     });
     cuda_check(cudaStreamSynchronize(nullptr), "complete reduction kernel");

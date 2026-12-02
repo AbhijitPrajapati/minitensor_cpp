@@ -12,7 +12,8 @@
 
 #include <minitensor/types.hpp>
 
-#include "tensor/backend/cpu/detail/buffer_access.hpp"
+#include "tensor/backend/buffer_access.hpp"
+#include "tensor/backend/cpu/cpu_buffer.hpp"
 #include "tensor/backend/cpu/iteration/elementwise.hpp"
 #include "tensor/backend/dtype_dispatch.hpp"
 #include "tensor/dispatch/kernel_key.hpp"
@@ -96,7 +97,8 @@ void copy_to_contiguous(const TensorView &input, MutableTensorView output)
     }
 
     const Layout destination_layout = Layout::contiguous(input.shape(), output.layout().offset());
-    copy_strided(input.shape(), data<T>(input), input.layout(), data<T>(output), destination_layout);
+    copy_strided(input.shape(), data<T, CpuBuffer>(input), input.layout(), data<T, CpuBuffer>(output),
+                 destination_layout);
 }
 
 void run_contiguous(DeviceRuntime &, const Primitive &primitive, std::span<const TensorView> inputs,
@@ -123,7 +125,7 @@ void concatenate_copy(std::span<const TensorView> inputs, MutableTensorView outp
         return;
     }
 
-    T *output_data = data<T>(output);
+    T *output_data = data<T, CpuBuffer>(output);
     Extent axis_start = 0;
 
     for (const TensorView &input : inputs)
@@ -141,7 +143,7 @@ void concatenate_copy(std::span<const TensorView> inputs, MutableTensorView outp
                 output.layout().offset() + axis_start * output.layout().stride(axis);
             const Layout output_section_layout{std::move(output_section_strides), output_section_offset};
 
-            copy_strided(input.shape(), data<T>(input), input.layout(), output_data, output_section_layout);
+            copy_strided(input.shape(), data<T, CpuBuffer>(input), input.layout(), output_data, output_section_layout);
         }
         axis_start += input_axis_extent;
     }
@@ -173,7 +175,7 @@ void basic_index_scatter_copy(const TensorView &input, MutableTensorView output,
         return;
     }
 
-    T *output_data = data<T>(output);
+    T *output_data = data<T, CpuBuffer>(output);
     assert(output.layout().offset() >= 0);
     const auto output_offset = static_cast<std::size_t>(output.layout().offset());
     std::fill_n(output_data + output_offset, output.shape().numel(), T{0});
@@ -183,7 +185,7 @@ void basic_index_scatter_copy(const TensorView &input, MutableTensorView output,
         return;
     }
 
-    copy_strided(input.shape(), data<T>(input), input.layout(), output_data, destination_layout);
+    copy_strided(input.shape(), data<T, CpuBuffer>(input), input.layout(), output_data, destination_layout);
 }
 
 void run_basic_index_scatter(DeviceRuntime &, const Primitive &primitive, std::span<const TensorView> inputs,
@@ -216,9 +218,9 @@ void gather_copy(const TensorView &source, const TensorView &indices, MutableTen
         return;
     }
 
-    const T *source_data = data<T>(source);
-    const std::int64_t *index_data = data<std::int64_t>(indices);
-    T *output_data = data<T>(output);
+    const T *source_data = data<T, CpuBuffer>(source);
+    const std::int64_t *index_data = data<std::int64_t, CpuBuffer>(indices);
+    T *output_data = data<T, CpuBuffer>(output);
 
     // A base layout is constructed with the source strides to
     // account for all non-gather traversal.
@@ -292,9 +294,9 @@ void gather_scatter_add(const TensorView &updates, const TensorView &indices, Mu
     assert(updates.shape().rank() == output.shape().rank());
     assert(updates.shape() == indices.shape());
 
-    const T *updates_data = data<T>(updates);
-    const std::int64_t *index_data = data<std::int64_t>(indices);
-    T *output_data = data<T>(output);
+    const T *updates_data = data<T, CpuBuffer>(updates);
+    const std::int64_t *index_data = data<std::int64_t, CpuBuffer>(indices);
+    T *output_data = data<T, CpuBuffer>(output);
 
     // The index and update tensors must be examined even if the
     // target output tensor has no elements, so we cannot simply

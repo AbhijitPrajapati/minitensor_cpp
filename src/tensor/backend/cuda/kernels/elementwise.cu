@@ -1,3 +1,4 @@
+#include "tensor/backend/cuda/cuda_buffer.hpp"
 #include "tensor/backend/cuda/kernels/registrations.hpp"
 
 #include <algorithm>
@@ -14,7 +15,7 @@
 #include <cuda_runtime.h>
 #include <minitensor/types.hpp>
 
-#include "tensor/backend/cuda/detail/buffer_access.hpp"
+#include "tensor/backend/buffer_access.hpp"
 #include "tensor/backend/cuda/detail/cuda_check.hpp"
 #include "tensor/backend/cuda/detail/device_guard.hpp"
 #include "tensor/backend/cuda/iteration/strided.cuh"
@@ -153,8 +154,8 @@ void run_unary(DeviceRuntime &runtime, const Primitive &primitive, std::span<con
     constexpr std::size_t max_blocks = 65535;
     const auto blocks = static_cast<unsigned int>(std::min(count / threads + (count % threads != 0), max_blocks));
     dispatch_floating_dtype(output.dtype(), [&]<typename T>(std::type_identity<T>) {
-        const T *source = data<T>(input);
-        T *destination = data<T>(output) + output.layout().offset();
+        const T *source = data<T, CudaBuffer>(input);
+        T *destination = data<T, CudaBuffer>(output) + output.layout().offset();
         if (linear)
         {
             unary_linear_kernel<T>
@@ -207,9 +208,9 @@ void run_binary(DeviceRuntime &runtime, const Primitive &primitive, std::span<co
     constexpr std::size_t max_blocks = 65535;
     const auto blocks = static_cast<unsigned int>(std::min(count / threads + (count % threads != 0), max_blocks));
     dispatch_floating_dtype(output.dtype(), [&]<typename T>(std::type_identity<T>) {
-        const T *lhs_data = data<T>(lhs);
-        const T *rhs_data = data<T>(rhs);
-        T *destination = data<T>(output) + output.layout().offset();
+        const T *lhs_data = data<T, CudaBuffer>(lhs);
+        const T *rhs_data = data<T, CudaBuffer>(rhs);
+        T *destination = data<T, CudaBuffer>(output) + output.layout().offset();
         if (linear)
         {
             binary_linear_kernel<T><<<blocks, threads>>>(lhs_data + lhs.layout().offset(),

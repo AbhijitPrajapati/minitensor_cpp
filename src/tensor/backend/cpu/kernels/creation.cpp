@@ -12,7 +12,8 @@
 #include <minitensor/random.hpp>
 #include <minitensor/types.hpp>
 
-#include "tensor/backend/cpu/detail/buffer_access.hpp"
+#include "tensor/backend/buffer_access.hpp"
+#include "tensor/backend/cpu/cpu_buffer.hpp"
 #include "tensor/backend/dtype_dispatch.hpp"
 #include "tensor/backend/random_engine.hpp"
 #include "tensor/dispatch/kernel_key.hpp"
@@ -42,7 +43,7 @@ void fill(MutableTensorView output, T fill_value)
         return;
     }
 
-    T *output_data = data<T>(output);
+    T *output_data = data<T, CpuBuffer>(output);
     const auto output_offset = static_cast<std::size_t>(output.layout().offset());
     std::fill_n(output_data + output_offset, numel, fill_value);
 }
@@ -72,7 +73,7 @@ void uniform(MutableTensorView output, T low, T high, std::uint64_t key_first, s
         return;
     }
 
-    T *output_data = data<T>(output);
+    T *output_data = data<T, CpuBuffer>(output);
     const auto output_offset = static_cast<std::size_t>(output.layout().offset());
 
     if (low == high)
@@ -137,7 +138,7 @@ void normal(MutableTensorView output, T mean, T std_dev, std::uint64_t key_first
         return;
     }
 
-    T *output_data = data<T>(output);
+    T *output_data = data<T, CpuBuffer>(output);
     const auto output_offset = static_cast<std::size_t>(output.layout().offset());
 
     if (std_dev == T{0})
