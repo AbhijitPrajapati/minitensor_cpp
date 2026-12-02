@@ -1,6 +1,10 @@
 #pragma once
 
+#include <cassert>
+
 #include <minitensor/types.hpp>
+
+#include "tensor/storage/buffer.hpp"
 
 namespace minitensor::detail
 {
@@ -11,7 +15,6 @@ namespace minitensor::detail
 struct TensorSpec;
 class Materialization;
 class Layout;
-class Buffer;
 class TensorView final
 {
   public:
@@ -22,6 +25,14 @@ class TensorView final
     [[nodiscard]] Device device() const noexcept;
     [[nodiscard]] const Layout &layout() const noexcept;
     [[nodiscard]] const Buffer &buffer() const noexcept;
+
+    // Typed allocation base in the device address space; apply the layout offset separately.
+    template <TensorElement T>
+    [[nodiscard]] const T *buffer_data() const noexcept
+    {
+        assert(dtype() == dtype_of_v<T>);
+        return reinterpret_cast<const T *>(buffer().data());
+    }
 
   private:
     const TensorSpec *spec_;
@@ -38,6 +49,13 @@ class MutableTensorView final
     [[nodiscard]] Device device() const noexcept;
     [[nodiscard]] const Layout &layout() const noexcept;
     [[nodiscard]] Buffer &buffer() const noexcept;
+
+    template <TensorElement T>
+    [[nodiscard]] T *buffer_data() const noexcept
+    {
+        assert(dtype() == dtype_of_v<T>);
+        return reinterpret_cast<T *>(buffer().data());
+    }
 
   private:
     const TensorSpec *spec_;

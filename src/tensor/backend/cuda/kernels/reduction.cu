@@ -13,8 +13,6 @@
 #include <cuda_runtime.h>
 #include <math_constants.h>
 
-#include "tensor/backend/buffer_access.hpp"
-#include "tensor/backend/cuda/cuda_buffer.hpp"
 #include "tensor/backend/cuda/detail/cuda_check.hpp"
 #include "tensor/backend/cuda/detail/device_guard.hpp"
 #include "tensor/backend/cuda/iteration/reduction.hpp"
@@ -144,18 +142,17 @@ void run_reduction(DeviceRuntime &runtime, const Primitive &primitive, std::span
         const auto bytes = std::as_bytes(std::span{metadata});
         metadata_buffer = runtime.allocate(bytes.size());
         runtime.copy_from_host(*metadata_buffer, 0, bytes);
-        geometry.outer_extents =
-            reinterpret_cast<const std::int64_t *>(dynamic_cast<const CudaBuffer &>(*metadata_buffer).data());
+        geometry.outer_extents = reinterpret_cast<const std::int64_t *>(metadata_buffer->data());
         geometry.outer_strides = geometry.outer_extents + geometry.outer_rank;
         geometry.reduction_extents = geometry.outer_strides + geometry.outer_rank;
         geometry.reduction_strides = geometry.reduction_extents + geometry.reduction_rank;
     }
     const auto blocks = static_cast<unsigned int>(std::min<std::size_t>(plan.output_size(), 65535));
     dispatch_floating_dtype(output.dtype(), [&]<typename T>(std::type_identity<T>) {
-        const T *source = plan.reduction_size() == 0 ? nullptr : data<T, CudaBuffer>(input);
-        reduction_kernel<T>
-            <<<blocks, reduction_threads>>>(source, data<T, CudaBuffer>(output) + output.layout().offset(),
-                                            plan.output_size(), geometry, static_cast<T>(empty_value), operation);
+        const T *source = plan.reduction_size() == 0 ? nullptr : input.buffer_data<T>();
+        reduction_kernel<T><<<blocks, reduction_threads>>>(source, output.buffer_data<T>() + output.layout().offset(),
+                                                           plan.output_size(), geometry, static_cast<T>(empty_value),
+                                                           operation);
         cuda_check(cudaGetLastError(), "launch reduction kernel");
     });
     cuda_check(cudaStreamSynchronize(nullptr), "complete reduction kernel");

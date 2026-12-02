@@ -10,8 +10,6 @@
 #include <span>
 #include <type_traits>
 
-#include "tensor/backend/buffer_access.hpp"
-#include "tensor/backend/cuda/cuda_buffer.hpp"
 #include "tensor/backend/cuda/detail/cuda_check.hpp"
 #include "tensor/backend/cuda/detail/device_guard.hpp"
 #include "tensor/backend/device_runtime.hpp"
@@ -65,7 +63,7 @@ void run_full(DeviceRuntime &runtime, const Primitive &primitive, std::span<cons
     DeviceGuard guard(output.device());
 
     dispatch_dtype(output.dtype(), [&]<typename T>(std::type_identity<T>) {
-        T *destination = data<T, CudaBuffer>(output) + output.layout().offset();
+        T *destination = output.buffer_data<T>() + output.layout().offset();
         const T value = full.fill_value().get<T>();
         full_kernel<T><<<blocks, threads>>>(destination, count, value);
         cuda_check(cudaGetLastError(), "launch full kernel");
@@ -125,7 +123,7 @@ void run_uniform(DeviceRuntime &runtime, const Primitive &primitive, std::span<c
     DeviceGuard guard(output.device());
 
     dispatch_floating_dtype(output.dtype(), [&]<typename T>(std::type_identity<T>) {
-        T *destination = data<T, CudaBuffer>(output) + output.layout().offset();
+        T *destination = output.buffer_data<T>() + output.layout().offset();
         const auto low = static_cast<T>(uniform.low());
         const auto high = static_cast<T>(uniform.high());
         const std::size_t work_count =
@@ -207,7 +205,7 @@ void run_normal(DeviceRuntime &runtime, const Primitive &primitive, std::span<co
     DeviceGuard guard(output.device());
 
     dispatch_floating_dtype(output.dtype(), [&]<typename T>(std::type_identity<T>) {
-        T *destination = data<T, CudaBuffer>(output) + output.layout().offset();
+        T *destination = output.buffer_data<T>() + output.layout().offset();
         const auto mean = static_cast<T>(normal.mean());
         const auto std_dev = static_cast<T>(normal.std_dev());
         const std::size_t work_count =

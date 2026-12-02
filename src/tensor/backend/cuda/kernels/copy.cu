@@ -13,8 +13,6 @@
 
 #include <cuda_runtime.h>
 
-#include "tensor/backend/buffer_access.hpp"
-#include "tensor/backend/cuda/cuda_buffer.hpp"
 #include "tensor/backend/cuda/detail/cuda_check.hpp"
 #include "tensor/backend/cuda/detail/device_guard.hpp"
 #include "tensor/backend/cuda/iteration/strided.cuh"
@@ -104,8 +102,8 @@ void copy_strided(DeviceRuntime &runtime, const Shape &shape, const T *source, c
     const auto metadata_bytes = std::as_bytes(std::span<const std::int64_t>(metadata));
     BufferRef metadata_buffer = runtime.allocate(metadata_bytes.size());
     runtime.copy_from_host(*metadata_buffer, 0, metadata_bytes);
-    const auto &buffer = dynamic_cast<const CudaBuffer &>(*metadata_buffer);
-    const auto *extents = reinterpret_cast<const std::int64_t *>(buffer.data());
+    const auto *base = metadata_buffer->data();
+    const auto *extents = reinterpret_cast<const std::int64_t *>(base);
     const auto *device_source_strides = extents + rank;
     metadata_buffers.push_back(std::move(metadata_buffer));
 
@@ -158,7 +156,7 @@ void run_contiguous(DeviceRuntime &runtime, const Primitive &primitive, std::spa
     DeviceGuard guard(output.device());
     std::vector<BufferRef> metadata_buffers;
     dispatch_dtype(output.dtype(), [&]<typename T>(std::type_identity<T>) {
-        copy_strided(runtime, input.shape(), data<T, CudaBuffer>(input), input.layout(), data<T, CudaBuffer>(output),
+        copy_strided(runtime, input.shape(), input.buffer_data<T>(), input.layout(), output.buffer_data<T>(),
                      destination_layout, metadata_buffers);
     });
     cuda_check(cudaStreamSynchronize(nullptr), "complete contiguous copy");
@@ -183,7 +181,7 @@ void run_concatenate(DeviceRuntime &runtime, const Primitive &primitive, std::sp
     DeviceGuard guard(output.device());
     std::vector<BufferRef> metadata_buffers;
     dispatch_dtype(output.dtype(), [&]<typename T>(std::type_identity<T>) {
-        T *destination = data<T, CudaBuffer>(output);
+        T *destination = output.buffer_data<T>();
         Extent axis_start = 0;
         for (const TensorView &input : inputs)
         {
@@ -197,7 +195,7 @@ void run_concatenate(DeviceRuntime &runtime, const Primitive &primitive, std::sp
                 const Layout destination_layout{
                     std::vector<Layout::stride_type>(output_strides.begin(), output_strides.end()),
                     output.layout().offset() + axis_start * output.layout().stride(axis)};
-                copy_strided(runtime, input.shape(), data<T, CudaBuffer>(input), input.layout(), destination,
+                copy_strided(runtime, input.shape(), input.buffer_data<T>(), input.layout(), destination,
                              destination_layout, metadata_buffers);
             }
             axis_start += input.shape()[axis];
@@ -230,13 +228,13 @@ void run_basic_index_scatter(DeviceRuntime &runtime, const Primitive &primitive,
     DeviceGuard guard(output.device());
     std::vector<BufferRef> metadata_buffers;
     dispatch_dtype(output.dtype(), [&]<typename T>(std::type_identity<T>) {
-        T *destination = data<T, CudaBuffer>(output);
+        T *destination = output.buffer_data<T>();
         cuda_check(
             cudaMemsetAsync(destination + output.layout().offset(), 0, output.shape().numel() * sizeof(T), nullptr),
             "zero basic index scatter output");
         if (input.shape().numel() != 0)
         {
-            copy_strided(runtime, input.shape(), data<T, CudaBuffer>(input), input.layout(), destination,
+            copy_strided(runtime, input.shape(), input.buffer_data<T>(), input.layout(), destination,
                          parameters.derive_layout(output.layout()), metadata_buffers);
         }
     });
@@ -270,7 +268,7 @@ IndexingMetadata make_indexing_metadata(DeviceRuntime &runtime, const Shape &sha
     const auto bytes = std::as_bytes(std::span{metadata});
     BufferRef buffer = runtime.allocate(bytes.size());
     runtime.copy_from_host(*buffer, 0, bytes);
-    auto *base = dynamic_cast<CudaBuffer &>(*buffer).data();
+    auto *base = buffer->data();
     const auto *extents = reinterpret_cast<const std::int64_t *>(base);
     return {std::move(buffer), extents, extents + shape.rank(), reinterpret_cast<int *>(base + error_offset),
             error_offset};
@@ -339,8 +337,8 @@ void run_gather(DeviceRuntime &runtime, const Primitive &primitive, std::span<co
     constexpr std::size_t max_blocks = 65535;
     const auto blocks = static_cast<unsigned int>(std::min(count / threads + (count % threads != 0), max_blocks));
     dispatch_dtype(output.dtype(), [&]<typename T>(std::type_identity<T>) {
-        gather_kernel<T><<<blocks, threads>>>(data<T, CudaBuffer>(source), data<std::int64_t, CudaBuffer>(indices),
-                                              data<T, CudaBuffer>(output) + output.layout().offset(), count,
+        gather_kernel<T><<<blocks, threads>>>(source.buffer_data<T>(), indices.buffer_data<std::int64_t>(),
+                                              output.buffer_data<T>() + output.layout().offset(), count,
                                               metadata.extents, metadata.strides, output.shape().rank(),
                                               source.layout().offset(), indices.layout().offset(), source.shape()[axis],
                                               source.layout().stride(axis), metadata.error);
@@ -400,7 +398,7 @@ void run_gather_scatter_add(DeviceRuntime &runtime, const Primitive &primitive, 
 
     DeviceGuard guard(output.device());
     dispatch_floating_dtype(output.dtype(), [&]<typename T>(std::type_identity<T>) {
-        T *destination = data<T, CudaBuffer>(output);
+        T *destination = output.buffer_data<T>();
         if (output.shape().numel() != 0)
         {
             cuda_check(
@@ -423,7 +421,7 @@ void run_gather_scatter_add(DeviceRuntime &runtime, const Primitive &primitive, 
         constexpr std::size_t max_blocks = 65535;
         const auto blocks = static_cast<unsigned int>(std::min(count / threads + (count % threads != 0), max_blocks));
         gather_scatter_add_kernel<T><<<blocks, threads>>>(
-            data<T, CudaBuffer>(updates), data<std::int64_t, CudaBuffer>(indices), destination, count, metadata.extents,
+            updates.buffer_data<T>(), indices.buffer_data<std::int64_t>(), destination, count, metadata.extents,
             metadata.strides, updates.shape().rank(), updates.layout().offset(), indices.layout().offset(),
             output.layout().offset(), output.shape()[axis], output.layout().stride(axis), metadata.error);
         cuda_check(cudaGetLastError(), "launch gather scatter add kernel");

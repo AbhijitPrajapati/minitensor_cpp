@@ -26,10 +26,12 @@ TEST(CudaBufferTest, RejectsDeviceIndicesThatDoNotFitCudaOrdinals)
 TEST(CudaBufferTest, RepresentsAnEmptyBufferWithoutDeviceAllocation)
 {
     detail::cuda::CudaBuffer buffer{0};
-    const detail::cuda::CudaBuffer &const_buffer = buffer;
+    detail::Buffer &base_buffer = buffer;
+    const detail::Buffer &const_buffer = buffer;
     EXPECT_EQ(buffer.device(), Device::cuda());
     EXPECT_EQ(buffer.size_bytes(), 0);
     EXPECT_EQ(buffer.data(), nullptr);
+    EXPECT_EQ(base_buffer.data(), nullptr);
     EXPECT_EQ(const_buffer.data(), nullptr);
 }
 
@@ -54,7 +56,7 @@ TEST_F(CudaDeviceTest, RestoresTheCurrentDeviceAfterAllocationAndDestruction)
 
     {
         detail::cuda::CudaBuffer buffer{4, Device::cuda(1)};
-        const detail::cuda::CudaBuffer &const_buffer = buffer;
+        const detail::Buffer &const_buffer = buffer;
         EXPECT_EQ(buffer.device(), Device::cuda(1));
         EXPECT_EQ(buffer.size_bytes(), 4);
         EXPECT_EQ(buffer.data(), const_buffer.data());

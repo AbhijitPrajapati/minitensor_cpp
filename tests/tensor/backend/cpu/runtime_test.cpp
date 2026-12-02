@@ -27,6 +27,9 @@ TEST(CpuRuntimeTest, AllocatesAlignedBuffersForItsDevice)
     EXPECT_EQ(buffer->device(), runtime.device());
     EXPECT_EQ(buffer->size_bytes(), 2 * sizeof(float));
     ASSERT_NE(cpu_buffer->data(), nullptr);
+    const detail::Buffer &const_buffer = *buffer;
+    EXPECT_EQ(buffer->data(), cpu_buffer->data());
+    EXPECT_EQ(const_buffer.data(), cpu_buffer->data());
     const auto address = reinterpret_cast<std::uintptr_t>(cpu_buffer->data());
     EXPECT_EQ(address % detail::cpu::CpuBuffer::alignment, 0);
 }

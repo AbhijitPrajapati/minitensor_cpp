@@ -11,8 +11,6 @@
 
 #include <minitensor/types.hpp>
 
-#include "tensor/backend/buffer_access.hpp"
-#include "tensor/backend/cpu/cpu_buffer.hpp"
 #include "tensor/backend/cpu/iteration/reduction.hpp"
 #include "tensor/backend/dtype_dispatch.hpp"
 #include "tensor/dispatch/kernel_key.hpp"
@@ -45,8 +43,8 @@ void reduce_values(const TensorView &input, MutableTensorView output, std::span<
         return;
     }
 
-    const T *input_data = data<T, CpuBuffer>(input);
-    T *output_data = data<T, CpuBuffer>(output);
+    const T *input_data = input.buffer_data<T>();
+    T *output_data = output.buffer_data<T>();
     const auto output_offset = static_cast<std::size_t>(output.layout().offset());
 
     plan.for_each_output([&](Shape::size_type output_linear, const ReductionPlan::ReductionRange &range) {
@@ -91,8 +89,8 @@ void reduce_logsumexp(const TensorView &input, MutableTensorView output, std::sp
         return;
     }
 
-    const T *input_data = data<T, CpuBuffer>(input);
-    T *output_data = data<T, CpuBuffer>(output);
+    const T *input_data = input.buffer_data<T>();
+    T *output_data = output.buffer_data<T>();
     const auto output_offset = static_cast<std::size_t>(output.layout().offset());
 
     const T negative_inf = -std::numeric_limits<T>::infinity();

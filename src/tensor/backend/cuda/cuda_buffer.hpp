@@ -20,8 +20,8 @@ class CudaBuffer final : public Buffer
     [[nodiscard]] std::size_t size_bytes() const noexcept override;
 
     // Returns a device pointer.
-    [[nodiscard]] std::byte *data() noexcept;
-    [[nodiscard]] const std::byte *data() const noexcept;
+    [[nodiscard]] std::byte *data() noexcept override;
+    [[nodiscard]] const std::byte *data() const noexcept override;
 
   private:
     Device device_;
