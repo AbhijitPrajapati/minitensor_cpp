@@ -11,7 +11,7 @@
 
 #include <minitensor/types.hpp>
 
-#include "tensor/backend/cpu/iteration/elementwise.hpp"
+#include "tensor/backend/cpu/iteration/strided.hpp"
 #include "tensor/backend/dtype_dispatch.hpp"
 #include "tensor/dispatch/kernel_key.hpp"
 #include "tensor/dispatch/kernel_registry.hpp"
@@ -71,7 +71,7 @@ void unary_elementwise(const TensorView &input, MutableTensorView output, Operat
 
     // Regular strided path
     const std::array<Layout, 1> layouts{input.layout()};
-    const ElementwisePlan iteration(output_shape, layouts);
+    const StridedIterationPlan<1> iteration(output_shape, layouts);
     iteration.for_each_run([&](Shape::size_type linear, std::span<const Layout::offset_type> offsets,
                                std::span<const Layout::stride_type> strides, Shape::size_type run_size) {
         Layout::offset_type input_offset = offsets[0];
@@ -164,7 +164,7 @@ void binary_elementwise(const TensorView &lhs, const TensorView &rhs, MutableTen
     const std::array<Layout, 2> layouts{lhs.layout().broadcasted_to(lhs.shape(), output_shape),
                                         rhs.layout().broadcasted_to(rhs.shape(), output_shape)};
 
-    const ElementwisePlan iteration(output_shape, layouts);
+    const StridedIterationPlan<2> iteration(output_shape, layouts);
     iteration.for_each_run([&](Shape::size_type linear, std::span<const Layout::offset_type> offsets,
                                std::span<const Layout::stride_type> strides, Shape::size_type run_size) {
         Layout::offset_type lhs_offset = offsets[0];

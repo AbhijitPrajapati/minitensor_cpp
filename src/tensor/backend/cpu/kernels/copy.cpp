@@ -12,7 +12,7 @@
 
 #include <minitensor/types.hpp>
 
-#include "tensor/backend/cpu/iteration/elementwise.hpp"
+#include "tensor/backend/cpu/iteration/strided.hpp"
 #include "tensor/backend/dtype_dispatch.hpp"
 #include "tensor/dispatch/kernel_key.hpp"
 #include "tensor/dispatch/kernel_registry.hpp"
@@ -51,7 +51,7 @@ void copy_strided(const Shape &shape, const T *source_data, const Layout &source
     }
 
     const std::array<Layout, 2> layouts{source_layout, destination_layout};
-    const ElementwisePlan iteration(shape, layouts);
+    const StridedIterationPlan<2> iteration(shape, layouts);
     iteration.for_each_run([&](Shape::size_type, std::span<const Layout::offset_type> offsets,
                                std::span<const Layout::stride_type> strides, Shape::size_type run_size) {
         Layout::offset_type source_offset = offsets[0];
@@ -235,7 +235,7 @@ void gather_copy(const TensorView &source, const TensorView &indices, MutableTen
     // The output is contiguous, so the run's logical linear position is also
     // its offset from the beginning of the output allocation.
     const std::array<Layout, 2> layouts{source_base_layout, indices.layout()};
-    const ElementwisePlan iteration(output.shape(), layouts);
+    const StridedIterationPlan<2> iteration(output.shape(), layouts);
     assert(output.layout().offset() >= 0);
     const auto output_offset = static_cast<std::size_t>(output.layout().offset());
 
@@ -327,7 +327,7 @@ void gather_scatter_add(const TensorView &updates, const TensorView &indices, Mu
     const Layout target_base_layout{std::move(target_base_strides), output.layout().offset()};
 
     const std::array<Layout, 3> layouts{updates.layout(), indices.layout(), target_base_layout};
-    const ElementwisePlan iteration(updates.shape(), layouts);
+    const StridedIterationPlan<3> iteration(updates.shape(), layouts);
 
     iteration.for_each_run([&](Shape::size_type, std::span<const Layout::offset_type> offsets,
                                std::span<const Layout::stride_type> strides, Shape::size_type run_size) {

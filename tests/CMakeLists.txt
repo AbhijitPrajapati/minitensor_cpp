@@ -113,7 +113,7 @@ minitensor_add_test_executable(
     "tensor;backend;cpu"
     tensor/backend/cpu/runtime_test.cpp
     tensor/backend/cpu/registration_test.cpp
-    tensor/backend/cpu/iteration/elementwise_test.cpp
+    tensor/backend/cpu/iteration/strided_test.cpp
     tensor/backend/cpu/iteration/reduction_test.cpp
     tensor/backend/cpu/iteration/matmul_test.cpp
     tensor/backend/cpu/kernels/creation_test.cpp
