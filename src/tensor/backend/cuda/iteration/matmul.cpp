@@ -5,7 +5,7 @@
 #include <utility>
 #include <vector>
 
-#include "tensor/core/broadcasting.hpp"
+#include "tensor/core/shape_inference.hpp"
 
 namespace minitensor::detail::cuda
 {

@@ -6,7 +6,7 @@
 
 #include <gtest/gtest.h>
 
-#include "tensor/core/broadcasting.hpp"
+#include "tensor/core/shape_inference.hpp"
 
 namespace minitensor::test
 {

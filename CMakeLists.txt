@@ -85,8 +85,7 @@ target_sources(
         src/tensor/evaluation.cpp
         src/tensor/random.cpp
         src/tensor/core/axis.cpp
-        src/tensor/core/reduction.cpp
-        src/tensor/core/broadcasting.cpp
+        src/tensor/core/shape_inference.cpp
         src/tensor/apply_operation.cpp
         src/tensor/graph/apply_primitive.cpp
         src/tensor/graph/node.cpp
