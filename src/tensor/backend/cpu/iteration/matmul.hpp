@@ -41,7 +41,6 @@ class MatmulPlan final
     MatmulPlan(const Shape &lhs_shape, const Layout &lhs_layout, const Shape &rhs_shape, const Layout &rhs_layout,
                const Shape &output_shape, const Layout &output_layout);
 
-    [[nodiscard]] size_type batch_count() const noexcept;
     [[nodiscard]] size_type row_count() const noexcept;
     [[nodiscard]] size_type contraction_size() const noexcept;
     [[nodiscard]] size_type column_count() const noexcept;

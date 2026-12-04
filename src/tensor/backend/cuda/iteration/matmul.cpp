@@ -39,14 +39,19 @@ Layout aligned_batch_layout(const Shape &shape, const Layout &layout, Shape::siz
 MatmulPlan::MatmulPlan(const Shape &lhs_shape, const Layout &lhs_layout, const Shape &rhs_shape,
                        const Layout &rhs_layout, const Shape &output_shape, const Layout &output_layout)
 {
-    if (lhs_shape.rank() == 0 || rhs_shape.rank() == 0)
-    {
-        throw std::invalid_argument{"matmul requires inputs with rank 1 or greater"};
-    }
     if (lhs_layout.rank() != lhs_shape.rank() || rhs_layout.rank() != rhs_shape.rank() ||
         output_layout.rank() != output_shape.rank())
     {
         throw std::invalid_argument{"matmul shape and layout ranks do not match"};
+    }
+
+    if (matmul_output_shape(lhs_shape, rhs_shape) != output_shape)
+    {
+        throw std::invalid_argument{"matmul output shape does not match its operands"};
+    }
+    if (!output_layout.is_contiguous(output_shape))
+    {
+        throw std::invalid_argument{"CUDA matmul requires contiguous output"};
     }
 
     const bool lhs_is_vector = lhs_shape.rank() == 1;
@@ -56,27 +61,9 @@ MatmulPlan::MatmulPlan(const Shape &lhs_shape, const Layout &lhs_layout, const S
     const Extent rows = lhs_is_vector ? Extent{1} : lhs_shape[lhs_shape.rank() - 2];
     const Extent contraction = lhs_shape[lhs_shape.rank() - 1];
     const Extent columns = rhs_is_vector ? Extent{1} : rhs_shape[rhs_shape.rank() - 1];
-    if (contraction != rhs_shape[rhs_is_vector ? 0 : rhs_shape.rank() - 2])
-    {
-        throw std::invalid_argument{"matmul contraction dimensions must match"};
-    }
 
-    // Validate output shape.
-    batch_shape_ = Shape{
-        broadcast_extents(lhs_shape.dimensions().first(lhs_batch_rank), rhs_shape.dimensions().first(rhs_batch_rank))};
-    std::vector<Extent> expected_output(batch_shape_.begin(), batch_shape_.end());
-    if (!lhs_is_vector)
-        expected_output.push_back(rows);
-    if (!rhs_is_vector)
-        expected_output.push_back(columns);
-    if (!std::equal(expected_output.begin(), expected_output.end(), output_shape.begin(), output_shape.end()))
-    {
-        throw std::invalid_argument{"matmul output shape does not match its operands"};
-    }
-    if (!output_layout.is_contiguous(output_shape))
-    {
-        throw std::invalid_argument{"CUDA matmul requires contiguous output"};
-    }
+    const auto batch_extents = output_shape.dimensions().first(std::max(lhs_batch_rank, rhs_batch_rank));
+    batch_shape_ = Shape{std::vector<Extent>(batch_extents.begin(), batch_extents.end())};
 
     row_count_ = size_from_extent(rows);
     contraction_size_ = size_from_extent(contraction);
@@ -88,11 +75,6 @@ MatmulPlan::MatmulPlan(const Shape &lhs_shape, const Layout &lhs_layout, const S
     lhs_batch_layout_ = aligned_batch_layout(lhs_shape, lhs_layout, lhs_batch_rank, batch_shape_);
     rhs_batch_layout_ = aligned_batch_layout(rhs_shape, rhs_layout, rhs_batch_rank, batch_shape_);
     output_offset_ = output_layout.offset();
-}
-
-MatmulPlan::size_type MatmulPlan::batch_count() const noexcept
-{
-    return batch_shape_.numel();
 }
 
 MatmulPlan::size_type MatmulPlan::row_count() const noexcept

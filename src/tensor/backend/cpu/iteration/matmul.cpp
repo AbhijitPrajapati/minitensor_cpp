@@ -81,11 +81,6 @@ MatmulPlan::MatmulPlan(const Shape &lhs_shape, const Layout &lhs_layout, const S
     }
 }
 
-MatmulPlan::size_type MatmulPlan::batch_count() const noexcept
-{
-    return batch_count_;
-}
-
 MatmulPlan::size_type MatmulPlan::row_count() const noexcept
 {
     return row_count_;
