@@ -76,7 +76,7 @@ TEST(RuntimePoolTest, DestroysOwnedRuntimes)
 }
 
 #ifdef MINITENSOR_TEST_ENABLE_CUDA
-TEST(RuntimePoolTest, LazilyCreatesAndCachesCudaRuntimesByDevice)
+TEST(RuntimePoolCudaTest, LazilyCreatesAndCachesRuntimesByDevice)
 {
     // Runtime construction does not allocate GPU memory or require a driver.
     const detail::RuntimePool pool;
@@ -91,7 +91,7 @@ TEST(RuntimePoolTest, LazilyCreatesAndCachesCudaRuntimesByDevice)
     EXPECT_EQ(&pool.runtime_for(Device::cuda(1)), &second);
 }
 
-TEST(RuntimePoolTest, KeepsRuntimeReferencesValidWhenTheCacheGrows)
+TEST(RuntimePoolCudaTest, KeepsRuntimeReferencesValidWhenTheCacheGrows)
 {
     const detail::RuntimePool pool;
     detail::DeviceRuntime *cpu = &pool.runtime_for(Device::cpu());

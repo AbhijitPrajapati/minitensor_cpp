@@ -25,10 +25,10 @@ TEST(CpuCopyKernelTest, CopiesNegativeStridedInputsInLogicalOrder)
     const detail::TensorSpec input_spec{Shape{2, 3}, DType::Float32, Device::cpu()};
     const detail::TensorSpec output_spec{Shape{3, 2}, DType::Float32, Device::cpu()};
     const detail::BufferRef input_buffer = harness.allocate<float>(6);
-    const detail::BufferRef output_buffer = harness.allocate<float>(7);
+    const detail::BufferRef output_buffer = harness.allocate<float>(8);
     const std::array<float, 6> physical{1.0F, 2.0F, 3.0F, 4.0F, 5.0F, 6.0F};
     std::copy(physical.begin(), physical.end(), harness.data<float>(input_buffer));
-    std::fill_n(harness.data<float>(output_buffer), 7, -1.0F);
+    std::fill_n(harness.data<float>(output_buffer), 8, -1.0F);
 
     const detail::Materialization input_storage{input_buffer, detail::Layout{{-3, 1}, 3}};
     const detail::Materialization output_storage{output_buffer, detail::Layout::contiguous(output_spec.shape, 1)};
@@ -36,7 +36,7 @@ TEST(CpuCopyKernelTest, CopiesNegativeStridedInputsInLogicalOrder)
     const detail::MutableTensorView output{output_spec, output_storage};
     harness.invoke(detail::ReshapePrimitive{output_spec.shape}, inputs, output);
 
-    const std::array<float, 7> expected{-1.0F, 4.0F, 5.0F, 6.0F, 1.0F, 2.0F, 3.0F};
+    const std::array<float, 8> expected{-1.0F, 4.0F, 5.0F, 6.0F, 1.0F, 2.0F, 3.0F, -1.0F};
     EXPECT_TRUE(std::equal(expected.begin(), expected.end(), harness.data<float>(output_buffer)));
 }
 
@@ -50,12 +50,12 @@ TEST(CpuCopyKernelTest, ConcatenatesStridedAndEmptySections)
     const detail::BufferRef column_buffer = harness.allocate<float>(2);
     const detail::BufferRef empty_buffer = harness.allocate<float>(0);
     const detail::BufferRef block_buffer = harness.allocate<float>(4);
-    const detail::BufferRef output_buffer = harness.allocate<float>(7);
+    const detail::BufferRef output_buffer = harness.allocate<float>(8);
     const std::array<float, 2> column_values{1.0F, 4.0F};
     const std::array<float, 4> block_physical{2.0F, 5.0F, 3.0F, 6.0F};
     std::copy(column_values.begin(), column_values.end(), harness.data<float>(column_buffer));
     std::copy(block_physical.begin(), block_physical.end(), harness.data<float>(block_buffer));
-    std::fill_n(harness.data<float>(output_buffer), 7, -1.0F);
+    std::fill_n(harness.data<float>(output_buffer), 8, -1.0F);
 
     const detail::Materialization column_storage{column_buffer, detail::Layout::contiguous(column_spec.shape)};
     const detail::Materialization empty_storage{empty_buffer, detail::Layout::contiguous(empty_spec.shape)};
@@ -67,7 +67,7 @@ TEST(CpuCopyKernelTest, ConcatenatesStridedAndEmptySections)
     const detail::MutableTensorView output{output_spec, output_storage};
     harness.invoke(detail::ConcatenatePrimitive{1, 2}, inputs, output);
 
-    const std::array<float, 7> expected{-1.0F, 1.0F, 2.0F, 3.0F, 4.0F, 5.0F, 6.0F};
+    const std::array<float, 8> expected{-1.0F, 1.0F, 2.0F, 3.0F, 4.0F, 5.0F, 6.0F, -1.0F};
     EXPECT_TRUE(std::equal(expected.begin(), expected.end(), harness.data<float>(output_buffer)));
 }
 
@@ -77,10 +77,10 @@ TEST(CpuCopyKernelTest, ScattersSlicesWithNegativeSteps)
     const detail::TensorSpec input_spec{Shape{2, 3}, DType::Float32, Device::cpu()};
     const detail::TensorSpec output_spec{Shape{2, 5}, DType::Float32, Device::cpu()};
     const detail::BufferRef input_buffer = harness.allocate<float>(6);
-    const detail::BufferRef output_buffer = harness.allocate<float>(11);
+    const detail::BufferRef output_buffer = harness.allocate<float>(12);
     const std::array<float, 6> input_values{1.0F, 2.0F, 3.0F, 4.0F, 5.0F, 6.0F};
     std::copy(input_values.begin(), input_values.end(), harness.data<float>(input_buffer));
-    std::fill_n(harness.data<float>(output_buffer), 11, -1.0F);
+    std::fill_n(harness.data<float>(output_buffer), 12, -1.0F);
 
     const detail::Materialization input_storage{input_buffer, detail::Layout::contiguous(input_spec.shape)};
     const detail::Materialization output_storage{output_buffer, detail::Layout::contiguous(output_spec.shape, 1)};
@@ -90,7 +90,7 @@ TEST(CpuCopyKernelTest, ScattersSlicesWithNegativeSteps)
         detail::BasicIndexParameters::for_slice(1, std::nullopt, std::nullopt, -2, output_spec.shape);
     harness.invoke(detail::BasicIndexScatterPrimitive{parameters}, inputs, output);
 
-    const std::array<float, 11> expected{-1.0F, 3.0F, 0.0F, 2.0F, 0.0F, 1.0F, 6.0F, 0.0F, 5.0F, 0.0F, 4.0F};
+    const std::array<float, 12> expected{-1.0F, 3.0F, 0.0F, 2.0F, 0.0F, 1.0F, 6.0F, 0.0F, 5.0F, 0.0F, 4.0F, -1.0F};
     EXPECT_TRUE(std::equal(expected.begin(), expected.end(), harness.data<float>(output_buffer)));
 }
 
@@ -100,10 +100,10 @@ TEST(CpuCopyKernelTest, ScattersRankReducedSelections)
     const detail::TensorSpec input_spec{Shape{2, 2}, DType::Float32, Device::cpu()};
     const detail::TensorSpec output_spec{Shape{2, 3, 2}, DType::Float32, Device::cpu()};
     const detail::BufferRef input_buffer = harness.allocate<float>(4);
-    const detail::BufferRef output_buffer = harness.allocate<float>(13);
+    const detail::BufferRef output_buffer = harness.allocate<float>(14);
     const std::array<float, 4> input_values{1.0F, 2.0F, 3.0F, 4.0F};
     std::copy(input_values.begin(), input_values.end(), harness.data<float>(input_buffer));
-    std::fill_n(harness.data<float>(output_buffer), 13, -1.0F);
+    std::fill_n(harness.data<float>(output_buffer), 14, -1.0F);
 
     const detail::Materialization input_storage{input_buffer, detail::Layout::contiguous(input_spec.shape)};
     const detail::Materialization output_storage{output_buffer, detail::Layout::contiguous(output_spec.shape, 1)};
@@ -112,7 +112,8 @@ TEST(CpuCopyKernelTest, ScattersRankReducedSelections)
     const detail::BasicIndexParameters parameters = detail::BasicIndexParameters::for_select(1, 1, output_spec.shape);
     harness.invoke(detail::BasicIndexScatterPrimitive{parameters}, inputs, output);
 
-    const std::array<float, 13> expected{-1.0F, 0.0F, 0.0F, 1.0F, 2.0F, 0.0F, 0.0F, 0.0F, 0.0F, 3.0F, 4.0F, 0.0F, 0.0F};
+    const std::array<float, 14> expected{-1.0F, 0.0F, 0.0F, 1.0F, 2.0F, 0.0F, 0.0F,
+                                         0.0F,  0.0F, 3.0F, 4.0F, 0.0F, 0.0F, -1.0F};
     EXPECT_TRUE(std::equal(expected.begin(), expected.end(), harness.data<float>(output_buffer)));
 }
 

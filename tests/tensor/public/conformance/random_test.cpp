@@ -17,17 +17,43 @@ namespace minitensor::test::conformance
 {
 using RandomTest = BackendTest;
 
-TEST_F(RandomTest, KeysDetermineUniformSamples)
+using Sampler = Tensor (*)(Shape, float, float, RandomKey, TensorOptions);
+
+class KeyedSamplingTest : public BackendTest, public testing::WithParamInterface<Sampler>
+{
+};
+
+TEST_P(KeyedSamplingTest, KeysDetermineSamples)
 {
     const auto [first_key, second_key] = split(RandomKey{71});
-    const Tensor first = uniform(Shape{32}, -3.0F, 4.0F, first_key, options());
-    const Tensor repeated = uniform(Shape{32}, -3.0F, 4.0F, first_key, options());
-    const Tensor distinct = uniform(Shape{32}, -3.0F, 4.0F, second_key, options());
+    const Sampler sample = GetParam();
+    const Tensor first = sample(Shape{32}, -3.0F, 4.0F, first_key, options());
+    const Tensor repeated = sample(Shape{32}, -3.0F, 4.0F, first_key, options());
+    const Tensor distinct = sample(Shape{32}, -3.0F, 4.0F, second_key, options());
 
     const std::vector<float> first_values = to_vector(first);
     EXPECT_EQ(first_values, to_vector(repeated));
     EXPECT_NE(first_values, to_vector(distinct));
-    EXPECT_TRUE(std::ranges::all_of(first_values, [](float value) { return value >= -3.0F && value < 4.0F; }));
+}
+
+INSTANTIATE_TEST_SUITE_P(Distributions, KeyedSamplingTest, testing::Values(&uniform, &normal),
+                         [](const testing::TestParamInfo<Sampler> &info) {
+                             return info.param == &uniform ? "Uniform" : "Normal";
+                         });
+
+TEST_F(RandomTest, UniformPreservesHalfOpenBoundsForOrdinaryNarrowAndExtremeRanges)
+{
+    const auto ordinary = to_vector(uniform(Shape{32}, -3.0F, 4.0F, RandomKey{73}, options()));
+    EXPECT_TRUE(std::ranges::all_of(ordinary, [](float value) { return value >= -3.0F && value < 4.0F; }));
+
+    const float low = 1.0F;
+    const float high = std::nextafter(low, 2.0F);
+    EXPECT_EQ(to_vector(uniform(Shape{1003}, low, high, RandomKey{201}, options())), std::vector<float>(1003, low));
+
+    const float limit = std::numeric_limits<float>::max();
+    const auto wide = to_vector(uniform(Shape{1003}, -limit, limit, RandomKey{202}, options()));
+    EXPECT_TRUE(std::ranges::all_of(
+        wide, [limit](float value) { return std::isfinite(value) && value >= -limit && value < limit; }));
 }
 
 TEST_F(RandomTest, NormalValuesHaveReasonableFiniteMoments)

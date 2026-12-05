@@ -63,7 +63,7 @@ set(minitensor_tensor_conformance_sources
 minitensor_add_test_executable(
     minitensor_tensor_conformance_cpu_tests
     tensor.conformance.cpu
-    "tensor;public;conformance;cpu"
+    "tensor;public;conformance"
     ${minitensor_tensor_conformance_sources}
 )
 target_compile_definitions(
@@ -118,7 +118,8 @@ target_include_directories(
 minitensor_add_test_executable(
     minitensor_tensor_cpu_tests
     tensor.backend.cpu
-    "tensor;backend;cpu"
+    "tensor;backend"
+    tensor/backend/cpu/buffer_test.cpp
     tensor/backend/cpu/runtime_test.cpp
     tensor/backend/cpu/registration_test.cpp
     tensor/backend/cpu/iteration/strided_test.cpp
@@ -139,7 +140,7 @@ if(ENABLE_CUDA)
     minitensor_add_test_executable(
         minitensor_tensor_conformance_cuda_tests
         tensor.conformance.cuda
-        "tensor;public;conformance;cuda"
+        "tensor;public;conformance"
         ${minitensor_tensor_conformance_sources}
     )
     target_compile_definitions(
@@ -157,12 +158,13 @@ if(ENABLE_CUDA)
     minitensor_add_test_executable(
         minitensor_tensor_cuda_tests
         tensor.backend.cuda
-        "tensor;backend;cuda"
+        "tensor;backend"
         tensor/backend/cuda/runtime_test.cpp
         tensor/backend/cuda/buffer_test.cpp
         tensor/backend/cuda/registration_test.cpp
         tensor/backend/cuda/iteration/strided_test.cpp
         tensor/backend/cuda/iteration/reduction_test.cpp
+        tensor/backend/cuda/iteration/matmul_test.cpp
         tensor/backend/cuda/detail/metadata_test.cpp
         tensor/backend/cuda/kernels/creation_test.cpp
         tensor/backend/cuda/kernels/elementwise_test.cpp

@@ -124,9 +124,9 @@ TEST(DeviceTest, ReportsOnlyCpuZeroAsAvailable)
     EXPECT_FALSE(is_device_available(Device::cpu(std::numeric_limits<std::uint32_t>::max())));
 }
 
-TEST(DeviceTest, ReportsCudaAvailability)
-{
 #ifdef MINITENSOR_TEST_ENABLE_CUDA
+TEST(CudaDeviceQueryTest, ReportsAvailability)
+{
     int expected_count = 0;
     const cudaError_t status = cudaGetDeviceCount(&expected_count);
     if (status == cudaErrorNoDevice || status == cudaErrorInsufficientDriver)
@@ -139,10 +139,6 @@ TEST(DeviceTest, ReportsCudaAvailability)
     }
     ASSERT_GE(expected_count, 0);
     const auto expected = static_cast<std::uint32_t>(expected_count);
-#else
-    const std::uint32_t expected = 0;
-#endif
-
     EXPECT_EQ(device_count(DeviceType::Cuda), expected);
     for (std::uint32_t index = 0; index < expected; ++index)
     {
@@ -151,6 +147,14 @@ TEST(DeviceTest, ReportsCudaAvailability)
     EXPECT_FALSE(is_device_available(Device::cuda(expected)));
     EXPECT_FALSE(is_device_available(Device::cuda(std::numeric_limits<std::uint32_t>::max())));
 }
+#else
+TEST(DeviceTest, ReportsCudaUnavailableWhenTheBackendIsDisabled)
+{
+    EXPECT_EQ(device_count(DeviceType::Cuda), 0U);
+    EXPECT_FALSE(is_device_available(Device::cuda()));
+    EXPECT_FALSE(is_device_available(Device::cuda(std::numeric_limits<std::uint32_t>::max())));
+}
+#endif
 
 TEST(DeviceTest, RejectsUnknownDeviceTypes)
 {

@@ -3,7 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <cstddef>
-#include <cstdint>
+#include <limits>
 #include <span>
 #include <stdexcept>
 
@@ -15,7 +15,12 @@
 
 namespace minitensor::test
 {
-TEST(CpuRuntimeTest, AllocatesAlignedBuffersForItsDevice)
+TEST(CpuRuntimeTest, RejectsNonCpuDevices)
+{
+    EXPECT_THROW((detail::cpu::CpuRuntime{Device::cuda()}), std::invalid_argument);
+}
+
+TEST(CpuRuntimeTest, AllocatesBuffersForItsDevice)
 {
     detail::cpu::CpuRuntime runtime{Device::cpu(2)};
     const detail::BufferRef buffer = runtime.allocate(2 * sizeof(float));
@@ -27,11 +32,6 @@ TEST(CpuRuntimeTest, AllocatesAlignedBuffersForItsDevice)
     EXPECT_EQ(buffer->device(), runtime.device());
     EXPECT_EQ(buffer->size_bytes(), 2 * sizeof(float));
     ASSERT_NE(cpu_buffer->data(), nullptr);
-    const detail::Buffer &const_buffer = *buffer;
-    EXPECT_EQ(buffer->data(), cpu_buffer->data());
-    EXPECT_EQ(const_buffer.data(), cpu_buffer->data());
-    const auto address = reinterpret_cast<std::uintptr_t>(cpu_buffer->data());
-    EXPECT_EQ(address % detail::cpu::CpuBuffer::alignment, 0);
 }
 
 TEST(CpuRuntimeTest, CopiesBytesAtExplicitOffsets)
@@ -65,11 +65,17 @@ TEST(CpuRuntimeTest, ValidatesTransferBoundsAndBufferKinds)
 {
     detail::cpu::CpuRuntime runtime;
     const detail::BufferRef buffer = runtime.allocate(4);
-    const std::array<std::byte, 1> byte{std::byte{1}};
+    const std::array<std::byte, 2> byte{std::byte{1}, std::byte{2}};
+    EXPECT_THROW(runtime.copy_from_host(*buffer, 3, byte), std::out_of_range);
     EXPECT_THROW(runtime.copy_from_host(*buffer, 4, byte), std::out_of_range);
 
-    std::array<std::byte, 1> destination{};
+    std::array<std::byte, 2> destination{};
+    EXPECT_THROW(runtime.copy_to_host(destination, *buffer, 3), std::out_of_range);
     EXPECT_THROW(runtime.copy_to_host(destination, *buffer, 4), std::out_of_range);
+
+    const auto excessive_offset = std::numeric_limits<std::size_t>::max();
+    EXPECT_THROW(runtime.copy_from_host(*buffer, excessive_offset, std::span<const std::byte>{}), std::out_of_range);
+    EXPECT_THROW(runtime.copy_to_host(std::span<std::byte>{}, *buffer, excessive_offset), std::out_of_range);
 
     const detail::BufferRef foreign_kind = make_test_buffer(4);
     EXPECT_THROW(runtime.copy_from_host(*foreign_kind, 0, std::span<const std::byte>{}), std::invalid_argument);
@@ -92,7 +98,10 @@ TEST(CpuRuntimeTest, RepresentsZeroByteAllocations)
     ASSERT_NE(buffer, nullptr);
     const auto *cpu_buffer = dynamic_cast<const detail::cpu::CpuBuffer *>(buffer.get());
     ASSERT_NE(cpu_buffer, nullptr);
+    EXPECT_EQ(buffer->device(), runtime.device());
     EXPECT_EQ(buffer->size_bytes(), 0);
     EXPECT_EQ(cpu_buffer->data(), nullptr);
+    EXPECT_NO_THROW(runtime.copy_from_host(*buffer, 0, std::span<const std::byte>{}));
+    EXPECT_NO_THROW(runtime.copy_to_host(std::span<std::byte>{}, *buffer, 0));
 }
 } // namespace minitensor::test
