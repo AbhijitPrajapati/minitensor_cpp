@@ -15,6 +15,7 @@
 
 #include "tensor/backend/cuda/detail/cuda_check.hpp"
 #include "tensor/backend/cuda/detail/device_guard.hpp"
+#include "tensor/backend/cuda/detail/metadata.hpp"
 #include "tensor/backend/cuda/iteration/strided.cuh"
 #include "tensor/backend/device_runtime.hpp"
 #include "tensor/backend/dtype_dispatch.hpp"
@@ -84,43 +85,36 @@ void copy_strided(DeviceRuntime &runtime, const Shape &shape, const T *source, c
         return;
     }
 
-    // Bundle extents and strides.
-    const std::size_t rank = shape.rank();
-    std::vector<std::int64_t> metadata;
-    metadata.reserve(rank * (destination_contiguous ? 2 : 3));
-    metadata.insert(metadata.end(), shape.begin(), shape.end());
-    const auto source_strides = source_layout.strides();
-    metadata.insert(metadata.end(), source_strides.begin(), source_strides.end());
-    if (!destination_contiguous)
-    {
-        // Only add destination strides if the destination is not contiguous.
-        const auto destination_strides = destination_layout.strides();
-        metadata.insert(metadata.end(), destination_strides.begin(), destination_strides.end());
-    }
-
-    // Allocate the metadata buffer and obtain pointers.
-    const auto metadata_bytes = std::as_bytes(std::span<const std::int64_t>(metadata));
-    BufferRef metadata_buffer = runtime.allocate(metadata_bytes.size());
-    runtime.copy_from_host(*metadata_buffer, 0, metadata_bytes);
-    const auto *base = metadata_buffer->data();
-    const auto *extents = reinterpret_cast<const std::int64_t *>(base);
-    const auto *device_source_strides = extents + rank;
-    metadata_buffers.push_back(std::move(metadata_buffer));
-
     constexpr unsigned int threads = 256;
     constexpr std::size_t max_blocks = 65535;
     const auto blocks = static_cast<unsigned int>(std::min(count / threads + (count % threads != 0), max_blocks));
 
-    // Split cases for contigous destinations.
+    const auto launch = [&]<std::size_t N>(const StridedPlan<N> &plan) {
+        std::vector<std::int64_t> words;
+        const auto offset = append_strided_metadata(words, plan);
+        BufferRef metadata_buffer = upload_metadata(runtime, words);
+        const auto iteration = strided_view(metadata_buffer, plan.rank(), offset);
+        metadata_buffers.push_back(std::move(metadata_buffer));
+        if constexpr (N == 1)
+        {
+            copy_strided_kernel<T, true><<<blocks, threads>>>(source, destination, plan.numel(), iteration.extents,
+                                                              iteration.strides, iteration.rank, plan.offsets()[0],
+                                                              destination_layout.offset());
+        }
+        else
+        {
+            copy_strided_kernel<T, false><<<blocks, threads>>>(source, destination, plan.numel(), iteration.extents,
+                                                               iteration.strides, iteration.rank, plan.offsets()[0],
+                                                               plan.offsets()[1]);
+        }
+    };
     if (destination_contiguous)
     {
-        copy_strided_kernel<T, true><<<blocks, threads>>>(source, destination, count, extents, device_source_strides,
-                                                          rank, source_layout.offset(), destination_layout.offset());
+        launch(StridedPlan{shape, std::array<Layout, 1>{source_layout}});
     }
     else
     {
-        copy_strided_kernel<T, false><<<blocks, threads>>>(source, destination, count, extents, device_source_strides,
-                                                           rank, source_layout.offset(), destination_layout.offset());
+        launch(StridedPlan{shape, std::array<Layout, 2>{source_layout, destination_layout}});
     }
     cuda_check(cudaGetLastError(), "launch strided copy kernel");
 }
@@ -243,45 +237,33 @@ void run_basic_index_scatter(DeviceRuntime &runtime, const Primitive &primitive,
     guard.restore();
 }
 
+// Gather and scatter-add share this operation-specific metadata layout.
 struct IndexingMetadata
 {
     BufferRef buffer;
-    const std::int64_t *extents;
-    const std::int64_t *strides;
+    StridedView iteration;
     int *error;
-    std::size_t error_offset;
+    std::size_t error_offset_bytes;
 };
 
-// Pack the iteration shape, each operand's strides, and a zero-initialized error
-// flag into one allocation. The owner must survive the operation's completion.
-IndexingMetadata make_indexing_metadata(DeviceRuntime &runtime, const Shape &shape, std::span<const Layout> layouts)
+template <std::size_t N>
+IndexingMetadata prepare_indexing_metadata(DeviceRuntime &runtime, const StridedPlan<N> &plan)
 {
-    std::vector<std::int64_t> metadata(shape.begin(), shape.end());
-    for (const Layout &layout : layouts)
-    {
-        assert(layout.rank() == shape.rank());
-        const auto strides = layout.strides();
-        metadata.insert(metadata.end(), strides.begin(), strides.end());
-    }
-    const auto error_offset = metadata.size() * sizeof(std::int64_t);
-    metadata.push_back(0);
-    const auto bytes = std::as_bytes(std::span{metadata});
-    BufferRef buffer = runtime.allocate(bytes.size());
-    runtime.copy_from_host(*buffer, 0, bytes);
-    auto *base = buffer->data();
-    const auto *extents = reinterpret_cast<const std::int64_t *>(base);
-    return {std::move(buffer), extents, extents + shape.rank(), reinterpret_cast<int *>(base + error_offset),
-            error_offset};
+    std::vector<std::int64_t> words;
+    const auto offset = append_strided_metadata(words, plan);
+    const auto error_offset_bytes = words.size() * sizeof(std::int64_t);
+    words.push_back(0);
+    BufferRef buffer = upload_metadata(runtime, words);
+    const auto iteration = strided_view(buffer, plan.rank(), offset);
+    auto *error = reinterpret_cast<int *>(buffer->data() + error_offset_bytes);
+    return {std::move(buffer), iteration, error, error_offset_bytes};
 }
 
-void check_indexing_error(DeviceRuntime &runtime, const IndexingMetadata &metadata, const char *message)
+bool has_indexing_error(DeviceRuntime &runtime, const IndexingMetadata &metadata)
 {
     std::array<int, 1> error{};
-    runtime.copy_to_host(std::as_writable_bytes(std::span{error}), *metadata.buffer, metadata.error_offset);
-    if (error[0] != 0)
-    {
-        throw std::out_of_range{message};
-    }
+    runtime.copy_to_host(std::as_writable_bytes(std::span{error}), *metadata.buffer, metadata.error_offset_bytes);
+    return error[0] != 0;
 }
 
 template <TensorElement T>
@@ -332,20 +314,24 @@ void run_gather(DeviceRuntime &runtime, const Primitive &primitive, std::span<co
     std::vector<Layout::stride_type> base_strides(source_strides.begin(), source_strides.end());
     base_strides[axis] = 0;
     const std::array<Layout, 2> layouts{Layout{std::move(base_strides), source.layout().offset()}, indices.layout()};
-    auto metadata = make_indexing_metadata(runtime, output.shape(), layouts);
+    auto metadata = prepare_indexing_metadata(runtime, StridedPlan{output.shape(), layouts});
+    const auto iteration = metadata.iteration;
     constexpr unsigned int threads = 256;
     constexpr std::size_t max_blocks = 65535;
     const auto blocks = static_cast<unsigned int>(std::min(count / threads + (count % threads != 0), max_blocks));
     dispatch_dtype(output.dtype(), [&]<typename T>(std::type_identity<T>) {
         gather_kernel<T><<<blocks, threads>>>(source.buffer_data<T>(), indices.buffer_data<std::int64_t>(),
                                               output.buffer_data<T>() + output.layout().offset(), count,
-                                              metadata.extents, metadata.strides, output.shape().rank(),
+                                              iteration.extents, iteration.strides, iteration.rank,
                                               source.layout().offset(), indices.layout().offset(), source.shape()[axis],
                                               source.layout().stride(axis), metadata.error);
         cuda_check(cudaGetLastError(), "launch gather kernel");
     });
     cuda_check(cudaStreamSynchronize(nullptr), "complete gather copy");
-    check_indexing_error(runtime, metadata, "gather index is out of range");
+    if (has_indexing_error(runtime, metadata))
+    {
+        throw std::out_of_range{"gather index is out of range"};
+    }
     metadata.buffer.reset();
     guard.restore();
 }
@@ -416,17 +402,21 @@ void run_gather_scatter_add(DeviceRuntime &runtime, const Primitive &primitive, 
         base_strides[axis] = 0;
         const std::array<Layout, 3> layouts{updates.layout(), indices.layout(),
                                             Layout{std::move(base_strides), output.layout().offset()}};
-        auto metadata = make_indexing_metadata(runtime, updates.shape(), layouts);
+        auto metadata = prepare_indexing_metadata(runtime, StridedPlan{updates.shape(), layouts});
+        const auto iteration = metadata.iteration;
         constexpr unsigned int threads = 256;
         constexpr std::size_t max_blocks = 65535;
         const auto blocks = static_cast<unsigned int>(std::min(count / threads + (count % threads != 0), max_blocks));
         gather_scatter_add_kernel<T><<<blocks, threads>>>(
-            updates.buffer_data<T>(), indices.buffer_data<std::int64_t>(), destination, count, metadata.extents,
-            metadata.strides, updates.shape().rank(), updates.layout().offset(), indices.layout().offset(),
+            updates.buffer_data<T>(), indices.buffer_data<std::int64_t>(), destination, count, iteration.extents,
+            iteration.strides, iteration.rank, updates.layout().offset(), indices.layout().offset(),
             output.layout().offset(), output.shape()[axis], output.layout().stride(axis), metadata.error);
         cuda_check(cudaGetLastError(), "launch gather scatter add kernel");
         cuda_check(cudaStreamSynchronize(nullptr), "complete gather scatter add");
-        check_indexing_error(runtime, metadata, "gather scatter add index is out of range");
+        if (has_indexing_error(runtime, metadata))
+        {
+            throw std::out_of_range{"gather scatter add index is out of range"};
+        }
     });
     guard.restore();
 }

@@ -1,6 +1,7 @@
 #include "tensor/backend/cuda/kernels/registrations.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cassert>
 #include <cmath>
 #include <cstddef>
@@ -15,6 +16,7 @@
 
 #include "tensor/backend/cuda/detail/cuda_check.hpp"
 #include "tensor/backend/cuda/detail/device_guard.hpp"
+#include "tensor/backend/cuda/detail/metadata.hpp"
 #include "tensor/backend/cuda/iteration/reduction.hpp"
 #include "tensor/backend/cuda/iteration/strided.cuh"
 #include "tensor/backend/device_runtime.hpp"
@@ -119,33 +121,25 @@ void run_reduction(DeviceRuntime &runtime, const Primitive &primitive, std::span
     const ReductionPlan plan{input.shape(), input.layout(), reduction.axes()};
     assert(plan.output_size() == output.shape().numel());
     DeviceGuard guard(output.device());
-    ReductionGeometry geometry{nullptr,
-                               nullptr,
-                               nullptr,
-                               nullptr,
-                               plan.outer_shape().rank(),
-                               plan.reduction_shape().rank(),
-                               plan.reduction_size(),
-                               plan.outer_layout().offset()};
+    ReductionGeometry geometry{
+        nullptr, nullptr, nullptr, nullptr, 0, 0, plan.reduction_size(), plan.outer_layout().offset()};
     BufferRef metadata_buffer;
     if (plan.reduction_size() != 0 && input.shape().rank() != 0)
     {
-        std::vector<std::int64_t> metadata;
-        metadata.reserve(2 * input.shape().rank());
-        const auto append = [&](const Shape &shape, const Layout &layout) {
-            metadata.insert(metadata.end(), shape.begin(), shape.end());
-            const auto strides = layout.strides();
-            metadata.insert(metadata.end(), strides.begin(), strides.end());
-        };
-        append(plan.outer_shape(), plan.outer_layout());
-        append(plan.reduction_shape(), plan.reduction_layout());
-        const auto bytes = std::as_bytes(std::span{metadata});
-        metadata_buffer = runtime.allocate(bytes.size());
-        runtime.copy_from_host(*metadata_buffer, 0, bytes);
-        geometry.outer_extents = reinterpret_cast<const std::int64_t *>(metadata_buffer->data());
-        geometry.outer_strides = geometry.outer_extents + geometry.outer_rank;
-        geometry.reduction_extents = geometry.outer_strides + geometry.outer_rank;
-        geometry.reduction_strides = geometry.reduction_extents + geometry.reduction_rank;
+        const StridedPlan outer{plan.outer_shape(), std::array<Layout, 1>{plan.outer_layout()}};
+        const StridedPlan reduced{plan.reduction_shape(), std::array<Layout, 1>{plan.reduction_layout()}};
+        std::vector<std::int64_t> words;
+        const auto outer_offset = append_strided_metadata(words, outer);
+        const auto reduced_offset = append_strided_metadata(words, reduced);
+        metadata_buffer = upload_metadata(runtime, words);
+        const auto outer_view = strided_view(metadata_buffer, outer.rank(), outer_offset);
+        const auto reduced_view = strided_view(metadata_buffer, reduced.rank(), reduced_offset);
+        geometry.outer_extents = outer_view.extents;
+        geometry.outer_strides = outer_view.strides;
+        geometry.reduction_extents = reduced_view.extents;
+        geometry.reduction_strides = reduced_view.strides;
+        geometry.outer_rank = outer_view.rank;
+        geometry.reduction_rank = reduced_view.rank;
     }
     const auto blocks = static_cast<unsigned int>(std::min<std::size_t>(plan.output_size(), 65535));
     dispatch_floating_dtype(output.dtype(), [&]<typename T>(std::type_identity<T>) {

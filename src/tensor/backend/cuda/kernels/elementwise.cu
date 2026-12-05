@@ -8,7 +8,6 @@
 #include <cstdint>
 #include <span>
 #include <type_traits>
-#include <utility>
 #include <vector>
 
 #include <cuda_runtime.h>
@@ -16,6 +15,7 @@
 
 #include "tensor/backend/cuda/detail/cuda_check.hpp"
 #include "tensor/backend/cuda/detail/device_guard.hpp"
+#include "tensor/backend/cuda/detail/metadata.hpp"
 #include "tensor/backend/cuda/iteration/strided.cuh"
 #include "tensor/backend/device_runtime.hpp"
 #include "tensor/backend/dtype_dispatch.hpp"
@@ -95,31 +95,6 @@ __global__ void binary_strided_kernel(const T *lhs, const T *rhs, T *output, std
         output[index] = static_cast<T>(operation(lhs[offsets[0]], rhs[offsets[1]]));
     }
 }
-struct StridedMetadata
-{
-    BufferRef buffer;
-    const std::int64_t *extents{nullptr};
-    const std::int64_t *strides{nullptr};
-};
-
-// Pack the iteration shape and operand strides into one allocation. The owner must survive the operation's completion.
-StridedMetadata make_strided_metadata(DeviceRuntime &runtime, const Shape &shape, std::span<const Layout> layouts)
-{
-    std::vector<std::int64_t> metadata;
-    metadata.reserve(shape.rank() * (layouts.size() + 1));
-    metadata.insert(metadata.end(), shape.begin(), shape.end());
-    for (const Layout &layout : layouts)
-    {
-        assert(layout.rank() == shape.rank());
-        const auto strides = layout.strides();
-        metadata.insert(metadata.end(), strides.begin(), strides.end());
-    }
-    const auto bytes = std::as_bytes(std::span{metadata});
-    BufferRef buffer = runtime.allocate(bytes.size());
-    runtime.copy_from_host(*buffer, 0, bytes);
-    const auto *extents = reinterpret_cast<const std::int64_t *>(buffer->data());
-    return {std::move(buffer), extents, extents + shape.rank()};
-}
 
 template <typename PrimitiveType, typename Operation>
 void run_unary(DeviceRuntime &runtime, const Primitive &primitive, std::span<const TensorView> inputs,
@@ -141,12 +116,17 @@ void run_unary(DeviceRuntime &runtime, const Primitive &primitive, std::span<con
 
     DeviceGuard guard(output.device());
     const bool linear = input.layout().is_contiguous(input.shape());
-    StridedMetadata metadata;
+    BufferRef metadata_buffer;
+    StridedView iteration;
     if (!linear)
     {
         // Construct strided metadata for non-linear inputs.
         const std::array<Layout, 1> layouts{input.layout()};
-        metadata = make_strided_metadata(runtime, output.shape(), layouts);
+        const StridedPlan plan{output.shape(), layouts};
+        std::vector<std::int64_t> words;
+        const auto offset = append_strided_metadata(words, plan);
+        metadata_buffer = upload_metadata(runtime, words);
+        iteration = strided_view(metadata_buffer, plan.rank(), offset);
     }
     constexpr unsigned int threads = 256;
     constexpr std::size_t max_blocks = 65535;
@@ -161,13 +141,14 @@ void run_unary(DeviceRuntime &runtime, const Primitive &primitive, std::span<con
         }
         else
         {
-            unary_strided_kernel<T><<<blocks, threads>>>(source, destination, count, metadata.extents, metadata.strides,
-                                                         output.shape().rank(), input.layout().offset(), operation);
+            unary_strided_kernel<T><<<blocks, threads>>>(source, destination, count, iteration.extents,
+                                                         iteration.strides, iteration.rank, input.layout().offset(),
+                                                         operation);
         }
         cuda_check(cudaGetLastError(), "launch unary elementwise kernel");
     });
     cuda_check(cudaStreamSynchronize(nullptr), "complete unary elementwise kernel");
-    metadata.buffer.reset();
+    metadata_buffer.reset();
     guard.restore();
 }
 
@@ -194,13 +175,18 @@ void run_binary(DeviceRuntime &runtime, const Primitive &primitive, std::span<co
     const bool rhs_scalar = rhs.shape().numel() == 1;
     const bool linear = (lhs_scalar || (lhs.shape() == output.shape() && lhs.layout().is_contiguous(output.shape()))) &&
                         (rhs_scalar || (rhs.shape() == output.shape() && rhs.layout().is_contiguous(output.shape())));
-    StridedMetadata metadata;
+    BufferRef metadata_buffer;
+    StridedView iteration;
     if (!linear)
     {
         // Construct strided metadata if either input is non-linear.
         const std::array<Layout, 2> layouts{lhs.layout().broadcasted_to(lhs.shape(), output.shape()),
                                             rhs.layout().broadcasted_to(rhs.shape(), output.shape())};
-        metadata = make_strided_metadata(runtime, output.shape(), layouts);
+        const StridedPlan plan{output.shape(), layouts};
+        std::vector<std::int64_t> words;
+        const auto offset = append_strided_metadata(words, plan);
+        metadata_buffer = upload_metadata(runtime, words);
+        iteration = strided_view(metadata_buffer, plan.rank(), offset);
     }
     constexpr unsigned int threads = 256;
     constexpr std::size_t max_blocks = 65535;
@@ -217,14 +203,14 @@ void run_binary(DeviceRuntime &runtime, const Primitive &primitive, std::span<co
         }
         else
         {
-            binary_strided_kernel<T><<<blocks, threads>>>(lhs_data, rhs_data, destination, count, metadata.extents,
-                                                          metadata.strides, output.shape().rank(),
-                                                          lhs.layout().offset(), rhs.layout().offset(), operation);
+            binary_strided_kernel<T><<<blocks, threads>>>(lhs_data, rhs_data, destination, count, iteration.extents,
+                                                          iteration.strides, iteration.rank, lhs.layout().offset(),
+                                                          rhs.layout().offset(), operation);
         }
         cuda_check(cudaGetLastError(), "launch binary elementwise kernel");
     });
     cuda_check(cudaStreamSynchronize(nullptr), "complete binary elementwise kernel");
-    metadata.buffer.reset();
+    metadata_buffer.reset();
     guard.restore();
 }
 void run_negate(DeviceRuntime &runtime, const Primitive &primitive, std::span<const TensorView> inputs,

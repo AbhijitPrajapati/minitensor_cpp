@@ -1,6 +1,7 @@
 #include "tensor/backend/cuda/kernels/registrations.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cassert>
 #include <cstddef>
 #include <cstdint>
@@ -13,6 +14,7 @@
 
 #include "tensor/backend/cuda/detail/cuda_check.hpp"
 #include "tensor/backend/cuda/detail/device_guard.hpp"
+#include "tensor/backend/cuda/detail/metadata.hpp"
 #include "tensor/backend/cuda/iteration/matmul.hpp"
 #include "tensor/backend/cuda/iteration/strided.cuh"
 #include "tensor/backend/device_runtime.hpp"
@@ -82,25 +84,16 @@ void run_matmul(DeviceRuntime &runtime, const Primitive &primitive, std::span<co
 
     const MatmulPlan plan{lhs.shape(), lhs.layout(), rhs.shape(), rhs.layout(), output.shape(), output.layout()};
     DeviceGuard guard(output.device());
-    const auto batch_rank = plan.batch_shape().rank();
     BufferRef metadata_buffer;
-    const std::int64_t *batch_extents = nullptr;
-    const std::int64_t *batch_strides = nullptr;
-    if (plan.contraction_size() != 0 && batch_rank != 0)
+    StridedView batch;
+    if (plan.contraction_size() != 0)
     {
-        // Construct metadata buffer.
-        std::vector<std::int64_t> metadata;
-        metadata.reserve(3 * batch_rank);
-        metadata.insert(metadata.end(), plan.batch_shape().begin(), plan.batch_shape().end());
-        const auto lhs_batch_strides = plan.lhs_batch_layout().strides();
-        const auto rhs_batch_strides = plan.rhs_batch_layout().strides();
-        metadata.insert(metadata.end(), lhs_batch_strides.begin(), lhs_batch_strides.end());
-        metadata.insert(metadata.end(), rhs_batch_strides.begin(), rhs_batch_strides.end());
-        const auto bytes = std::as_bytes(std::span{metadata});
-        metadata_buffer = runtime.allocate(bytes.size());
-        runtime.copy_from_host(*metadata_buffer, 0, bytes);
-        batch_extents = reinterpret_cast<const std::int64_t *>(metadata_buffer->data());
-        batch_strides = batch_extents + batch_rank;
+        const std::array<Layout, 2> layouts{plan.lhs_batch_layout(), plan.rhs_batch_layout()};
+        const StridedPlan batch_plan{plan.batch_shape(), layouts};
+        std::vector<std::int64_t> words;
+        const auto offset = append_strided_metadata(words, batch_plan);
+        metadata_buffer = upload_metadata(runtime, words);
+        batch = strided_view(metadata_buffer, batch_plan.rank(), offset);
     }
 
     dispatch_floating_dtype(output.dtype(), [&]<typename T>(std::type_identity<T>) {
@@ -116,7 +109,7 @@ void run_matmul(DeviceRuntime &runtime, const Primitive &primitive, std::span<co
         const auto blocks = static_cast<unsigned int>(std::min(count / threads + (count % threads != 0), max_blocks));
         matmul_kernel<T><<<blocks, threads>>>(
             lhs.buffer_data<T>(), rhs.buffer_data<T>(), destination, count, plan.row_count(), plan.column_count(),
-            plan.contraction_size(), plan.lhs_strides(), plan.rhs_strides(), batch_extents, batch_strides, batch_rank,
+            plan.contraction_size(), plan.lhs_strides(), plan.rhs_strides(), batch.extents, batch.strides, batch.rank,
             plan.lhs_batch_layout().offset(), plan.rhs_batch_layout().offset());
         cuda_check(cudaGetLastError(), "launch matmul kernel");
     });

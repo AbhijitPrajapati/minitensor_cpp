@@ -143,6 +143,7 @@ if(ENABLE_CUDA)
         tensor/backend/cuda/runtime_test.cpp
         tensor/backend/cuda/buffer_test.cpp
         tensor/backend/cuda/registration_test.cpp
+        tensor/backend/cuda/strided_test.cpp
         tensor/backend/cuda/creation_test.cpp
         tensor/backend/cuda/elementwise_test.cpp
         tensor/backend/cuda/linalg_test.cpp
