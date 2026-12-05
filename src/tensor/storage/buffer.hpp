@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstddef>
 #include <memory>
 
 namespace minitensor
@@ -19,6 +20,10 @@ class Buffer
 
     [[nodiscard]] virtual Device device() const noexcept = 0;
     [[nodiscard]] virtual std::size_t size_bytes() const noexcept = 0;
+
+    // These functions return addresses in the devices address space.
+    [[nodiscard]] virtual std::byte *data() noexcept = 0;
+    [[nodiscard]] virtual const std::byte *data() const noexcept = 0;
 
   protected:
     Buffer() = default;

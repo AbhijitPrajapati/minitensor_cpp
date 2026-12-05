@@ -13,6 +13,7 @@
 #include "minitensor/nn/modules/linear.hpp"
 #include "minitensor/nn/optimizers/adamw.hpp"
 #include "minitensor/nn/parameters.hpp"
+#include "minitensor/nn/transfer.hpp"
 #include "minitensor/ops/creation.hpp"
 #include "minitensor/ops/elementwise.hpp"
 #include "minitensor/random.hpp"
@@ -115,7 +116,7 @@ class ThreeSpiralModel final
 
         // ParameterTreeAccess must be declared a friend in order to participate
         // in parameter traversal.
-        friend class minitensor::nn::ParameterTreeAccess;
+        friend class mt::nn::ParameterTreeAccess;
     };
 
     explicit ThreeSpiralModel(mt::Extent hidden_size, bool use_bias = true)
@@ -163,13 +164,18 @@ int main()
     auto [dataset_key, model_key] = mt::split(mt::RandomKey{54});
     auto [train_key, test_key] = mt::split(dataset_key);
 
+    mt::Device device = mt::is_device_available(mt::Device::cuda()) ? mt::Device::cuda() : mt::Device::cpu();
+
+    std::cout << "Using device: " << mt::device_name(device) << "\n";
+
     SpiralDataset train_set = make_spiral_dataset(100, train_key);
 
-    const mt::Tensor &train_inputs = train_set.inputs;
-    const mt::Tensor &train_classes = train_set.classes;
+    const mt::Tensor &train_inputs = mt::to_device(train_set.inputs, device);
+    const mt::Tensor &train_classes = mt::to_device(train_set.classes, device);
 
     ThreeSpiralModel model(64);
     auto parameters = mt::nn::initialize(model, model_key);
+    parameters = mt::nn::to_device(std::move(parameters), device);
 
     // Optimizer state is seperately managed from the optimizer instance.
     mt::nn::AdamW optimizer(0.01F, 0.0001F);
@@ -204,8 +210,8 @@ int main()
     // Testing to check for generalizability
     SpiralDataset test_set = make_spiral_dataset(20, test_key);
 
-    const mt::Tensor &test_inputs = test_set.inputs;
-    const mt::Tensor &test_classes = test_set.classes;
+    const mt::Tensor &test_inputs = mt::to_device(test_set.inputs, device);
+    const mt::Tensor &test_classes = mt::to_device(test_set.classes, device);
 
     mt::Tensor test_logits = mt::nn::forward(model, parameters, test_inputs);
     mt::Tensor test_loss = mt::nn::categorical_cross_entropy_with_logits(test_logits, test_classes);

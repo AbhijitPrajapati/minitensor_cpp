@@ -40,8 +40,6 @@ class ReductionPlan final
     class ReductionRange final
     {
       public:
-        [[nodiscard]] size_type size() const noexcept;
-
         template <typename Function>
             requires std::invocable<Function &, const Run &>
         void for_each_run(Function &&function) const
@@ -67,16 +65,14 @@ class ReductionPlan final
       private:
         friend class ReductionPlan;
 
-        ReductionRange(offset_type initial_offset, size_type size, size_type run_size, size_type run_count,
-                       stride_type run_stride, std::span<const Dimension> dimensions,
-                       std::span<size_type> indices) noexcept
-            : initial_offset_{initial_offset}, size_{size}, run_size_{run_size}, run_count_{run_count},
-              run_stride_{run_stride}, dimensions_{dimensions}, indices_{indices}
+        ReductionRange(offset_type initial_offset, size_type run_size, size_type run_count, stride_type run_stride,
+                       std::span<const Dimension> dimensions, std::span<size_type> indices) noexcept
+            : initial_offset_{initial_offset}, run_size_{run_size}, run_count_{run_count}, run_stride_{run_stride},
+              dimensions_{dimensions}, indices_{indices}
         {
         }
 
         offset_type initial_offset_;
-        size_type size_;
         size_type run_size_;
         size_type run_count_;
         stride_type run_stride_;
@@ -86,9 +82,7 @@ class ReductionPlan final
 
     ReductionPlan(const Shape &input_shape, const Layout &input_layout, std::span<const size_type> reduced_axes);
 
-    [[nodiscard]] size_type input_numel() const noexcept;
     [[nodiscard]] size_type output_size() const noexcept;
-    [[nodiscard]] size_type reduction_size() const noexcept;
 
     // Calls function(output_linear_index, reduction_range) once per output.
     template <typename Function>
@@ -106,9 +100,8 @@ class ReductionPlan final
 
         for (size_type output_linear = 0; output_linear < output_size_; ++output_linear)
         {
-            const ReductionRange range{outer_offset,         reduction_size_,       reduction_run_size_,
-                                       reduction_run_count_, reduction_run_stride_, reduction_dimensions_,
-                                       reduction_indices};
+            const ReductionRange range{outer_offset,          reduction_run_size_,   reduction_run_count_,
+                                       reduction_run_stride_, reduction_dimensions_, reduction_indices};
             std::invoke(function, output_linear, range);
 
             if (output_linear + 1 < output_size_)
@@ -146,7 +139,6 @@ class ReductionPlan final
     std::vector<Dimension> reduction_dimensions_;
 
     offset_type input_base_offset_{};
-    size_type input_numel_{};
     size_type output_size_{1};
     size_type reduction_size_{1};
     size_type reduction_run_size_{1};

@@ -2,11 +2,9 @@
 
 #include <cstddef>
 #include <span>
-#include <stdexcept>
 
 #include <minitensor/types.hpp>
 
-#include "tensor/backend/cpu/cpu_buffer.hpp"
 #include "tensor/backend/cpu/cpu_runtime.hpp"
 #include "tensor/backend/cpu/register_kernels.hpp"
 #include "tensor/dispatch/kernel_key.hpp"
@@ -34,12 +32,7 @@ class CpuKernelHarness final
     template <TensorElement T>
     [[nodiscard]] T *data(const detail::BufferRef &buffer) const
     {
-        auto *cpu_buffer = dynamic_cast<detail::cpu::CpuBuffer *>(buffer.get());
-        if (cpu_buffer == nullptr)
-        {
-            throw std::logic_error{"CPU kernel test requires CPU storage"};
-        }
-        return reinterpret_cast<T *>(cpu_buffer->data());
+        return reinterpret_cast<T *>(buffer->data());
     }
 
     void invoke(const detail::Primitive &primitive, std::span<const detail::TensorView> inputs,

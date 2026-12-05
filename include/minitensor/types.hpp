@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <initializer_list>
 #include <span>
+#include <string>
 #include <string_view>
 #include <type_traits>
 #include <vector>
@@ -103,6 +104,7 @@ inline constexpr DType dtype_of_v = detail::DTypeOf<T>::value;
 enum class DeviceType : std::uint8_t
 {
     Cpu,
+    Cuda,
 };
 
 class Device final
@@ -112,6 +114,11 @@ class Device final
     [[nodiscard]] static constexpr Device cpu(std::uint32_t index = 0) noexcept
     {
         return Device{DeviceType::Cpu, index};
+    }
+
+    [[nodiscard]] static constexpr Device cuda(std::uint32_t index = 0) noexcept
+    {
+        return Device{DeviceType::Cuda, index};
     }
 
     [[nodiscard]] constexpr DeviceType type() const noexcept
@@ -134,6 +141,11 @@ class Device final
     DeviceType type_{DeviceType::Cpu};
     std::uint32_t index_{0};
 };
+
+// Device queries/availability
+[[nodiscard]] std::uint32_t device_count(DeviceType type);
+[[nodiscard]] bool is_device_available(Device device);
+[[nodiscard]] std::string device_name(Device device);
 
 // User-facing structure for Tensor specifications
 struct TensorOptions final

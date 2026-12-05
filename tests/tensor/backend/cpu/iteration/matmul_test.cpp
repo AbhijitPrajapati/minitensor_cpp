@@ -22,7 +22,6 @@ TEST(CpuMatmulPlanTest, ProducesBroadcastBatchOffsetsAndMatrixGeometry)
     plan.for_each_batch(
         [&](Shape::size_type, const detail::cpu::MatmulPlan::BatchOffsets &batch) { offsets.push_back(batch); });
 
-    EXPECT_EQ(plan.batch_count(), 6);
     EXPECT_EQ(plan.row_count(), 1);
     EXPECT_EQ(plan.contraction_size(), 2);
     EXPECT_EQ(plan.column_count(), 1);

@@ -4,7 +4,7 @@
 
 #include <gtest/gtest.h>
 
-#include "tensor/core/reduction.hpp"
+#include "tensor/core/shape_inference.hpp"
 
 namespace minitensor::test
 {

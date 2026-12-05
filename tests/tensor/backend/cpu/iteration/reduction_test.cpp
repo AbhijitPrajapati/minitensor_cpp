@@ -18,7 +18,6 @@ TEST(CpuReductionPlanTest, SeparatesOutputsFromReductionRuns)
     std::vector<detail::cpu::ReductionPlan::Run> runs;
 
     plan.for_each_output([&](Shape::size_type output_index, const detail::cpu::ReductionPlan::ReductionRange &range) {
-        EXPECT_EQ(range.size(), 3);
         output_indices.push_back(output_index);
         range.for_each_run([&](const detail::cpu::ReductionPlan::Run &run) { runs.push_back(run); });
     });

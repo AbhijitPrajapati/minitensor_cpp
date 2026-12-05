@@ -1,32 +1,81 @@
 cmake_minimum_required(VERSION 3.24...4.0)
 
-set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
-
 project(minitensor_cpp VERSION 0.1.0 LANGUAGES CXX)
+
+if(PROJECT_IS_TOP_LEVEL)
+    set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
+endif()
+
+# CUDA configuration
+option(ENABLE_CUDA "Build the CUDA backend" OFF)
+
+if(ENABLE_CUDA)
+    enable_language(CUDA)
+    find_package(CUDAToolkit REQUIRED)
+endif()
 
 # Sanitizer flag configuration
 option(ENABLE_SANITIZERS "Enable ASan and UBSan" OFF)
 
 if(ENABLE_SANITIZERS)
-    if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
-        add_compile_options(
-            -fsanitize=address,undefined
-            -fno-omit-frame-pointer
-            -fno-sanitize-recover=all
-        )
-
-        add_link_options(
-            -fsanitize=address,undefined
-        )
-    else()
-        # Only for developement
-        message(FATAL_ERROR
-            "Sanitizers configured only for GCC")
+    if(NOT CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+        message(FATAL_ERROR "Sanitizers configured only for GCC")
     endif()
+
+    add_compile_options(
+        "$<$<COMPILE_LANGUAGE:CXX>:-fsanitize=address,undefined>"
+        "$<$<COMPILE_LANGUAGE:CXX>:-fno-omit-frame-pointer>"
+        "$<$<COMPILE_LANGUAGE:CXX>:-fno-sanitize-recover=all>"
+    )
+
+    add_link_options(
+        "$<HOST_LINK:$<$<LINK_LANG_AND_ID:CXX,GNU>:-fsanitize=address;-fsanitize=undefined>>"
+        "$<HOST_LINK:$<$<LINK_LANG_AND_ID:CUDA,NVIDIA>:-Xcompiler=-fsanitize=address;-Xcompiler=-fsanitize=undefined>>"
+    )
 endif()
 
 # STATIC -> static library (linked at compile time)
 add_library(minitensor STATIC)
+add_library(minitensor::minitensor ALIAS minitensor)
+
+if(ENABLE_CUDA)
+    # Link the CUDA runtime.
+    target_link_libraries(minitensor PRIVATE CUDA::cudart)
+
+    # Preprocessor macro enabling CUDA for source files.
+    target_compile_definitions(
+        minitensor PRIVATE ENABLE_CUDA=1
+    )
+
+    # Enable extended lambdas
+    target_compile_options(minitensor PRIVATE
+        "$<$<COMPILE_LANG_AND_ID:CUDA,NVIDIA>:--extended-lambda>"
+    )
+
+    # Set compilation standard.
+    set_target_properties(minitensor PROPERTIES
+        CUDA_STANDARD 20
+        CUDA_STANDARD_REQUIRED ON
+        CUDA_EXTENSIONS OFF
+        CUDA_RUNTIME_LIBRARY Shared
+    )
+
+    # Add CUDA-specific source.
+    target_sources(minitensor PRIVATE
+        src/tensor/backend/cuda/device_query.cpp
+        src/tensor/backend/cuda/cuda_buffer.cpp
+        src/tensor/backend/cuda/cuda_runtime.cpp
+        src/tensor/backend/cuda/register_kernels.cpp
+        src/tensor/backend/cuda/iteration/matmul.cpp
+        src/tensor/backend/cuda/iteration/reduction.cpp
+        src/tensor/backend/cuda/kernels/creation.cu
+        src/tensor/backend/cuda/kernels/elementwise.cu
+        src/tensor/backend/cuda/kernels/copy.cu
+        src/tensor/backend/cuda/kernels/linalg.cu
+        src/tensor/backend/cuda/kernels/reduction.cu
+
+    )
+endif()
 
 # Specify all source files the library needs
 target_sources(
@@ -39,8 +88,7 @@ target_sources(
         src/tensor/evaluation.cpp
         src/tensor/random.cpp
         src/tensor/core/axis.cpp
-        src/tensor/core/reduction.cpp
-        src/tensor/core/broadcasting.cpp
+        src/tensor/core/shape_inference.cpp
         src/tensor/apply_operation.cpp
         src/tensor/graph/apply_primitive.cpp
         src/tensor/graph/node.cpp
@@ -83,21 +131,19 @@ target_sources(
         src/tensor/backend/cpu/cpu_buffer.cpp
         src/tensor/backend/cpu/cpu_runtime.cpp
         src/tensor/backend/cpu/register_kernels.cpp
-        src/tensor/backend/cpu/detail/random_engine.cpp
-        src/tensor/backend/cpu/iteration/elementwise.cpp
         src/tensor/backend/cpu/iteration/matmul.cpp
         src/tensor/backend/cpu/iteration/reduction.cpp
-        src/tensor/backend/cpu/kernels/creation/kernels.cpp
-        src/tensor/backend/cpu/kernels/elementwise/kernels.cpp
-        src/tensor/backend/cpu/kernels/copy/kernels.cpp
-        src/tensor/backend/cpu/kernels/reduction/kernels.cpp
-        src/tensor/backend/cpu/kernels/linalg/kernels.cpp
+        src/tensor/backend/cpu/kernels/creation.cpp
+        src/tensor/backend/cpu/kernels/elementwise.cpp
+        src/tensor/backend/cpu/kernels/copy.cpp
+        src/tensor/backend/cpu/kernels/reduction.cpp
+        src/tensor/backend/cpu/kernels/linalg.cpp
         src/tensor/dispatch/kernel_registry.cpp
         src/tensor/dispatch/tensor_view.cpp
         src/tensor/execution/evaluator.cpp
-        src/tensor/execution/runtime_registry.cpp
+        src/tensor/execution/runtime_pool.cpp
         src/tensor/execution/environment.cpp
-        src/tensor/execution/host_transfer.cpp
+        src/tensor/execution/transfer.cpp
         src/tensor/autograd/engine.cpp
         src/tensor/autograd/reduce_to_shape.cpp
         src/tensor/autograd/vjp_registry.cpp
@@ -112,6 +158,8 @@ target_sources(
         src/nn/optimizers/rmsprop.cpp
         src/nn/optimizers/sgd.cpp
         src/nn/loss.cpp
+        src/persistence/archive.cpp
+        src/persistence/tensors.cpp
 )
 
 # Specify all header files the library needs
@@ -130,31 +178,31 @@ target_compile_features(minitensor PUBLIC cxx_std_20)
 # No compiler-specific extentions are used
 set_target_properties(minitensor PROPERTIES CXX_EXTENSIONS OFF)
 
-# Set compiler-specific flags for MSVC
-if(MSVC)
-    target_compile_options(minitensor PRIVATE /W4 /permissive-)
-elseif(CMAKE_CXX_COMPILER_ID MATCHES "^(GNU|Clang|AppleClang)$")
-    target_compile_options(minitensor PRIVATE -Wall -Wextra -Wpedantic)
-endif()
+# Set compiler-specific flags
+target_compile_options(minitensor PRIVATE
+    "$<$<COMPILE_LANG_AND_ID:CXX,MSVC>:/W4;/permissive->"
+    "$<$<COMPILE_LANG_AND_ID:CXX,GNU,Clang,AppleClang>:-Wall;-Wextra;-Wpedantic>"
+)
 
-# Add demo executable
-add_executable(minitensor_demo demo.cpp)
-# Link demo executable to library
-target_link_libraries(minitensor_demo PRIVATE minitensor)
+if(PROJECT_IS_TOP_LEVEL)
+    # Add demo executable
+    add_executable(minitensor_demo demo.cpp)
+    target_link_libraries(minitensor_demo PRIVATE minitensor::minitensor)
 
-# Enable testing with CTest
-include(CTest)
-if(BUILD_TESTING)
-    # Fetch GoogleTest
-    include(FetchContent)
-    FetchContent_Declare(
-        googletest
-        URL https://github.com/google/googletest/archive/refs/tags/v1.18.0.zip
-    )
-    if(MSVC)
-        set(gtest_force_shared_crt ON CACHE BOOL "" FORCE)
+    # Enable testing with CTest
+    include(CTest)
+    if(BUILD_TESTING)
+        # Fetch GoogleTest
+        include(FetchContent)
+        FetchContent_Declare(
+            googletest
+            URL https://github.com/google/googletest/archive/refs/tags/v1.18.0.zip
+        )
+        if(MSVC)
+            set(gtest_force_shared_crt ON CACHE BOOL "" FORCE)
+        endif()
+        set(INSTALL_GTEST OFF CACHE BOOL "" FORCE)
+        FetchContent_MakeAvailable(googletest)
+        add_subdirectory(tests)
     endif()
-    set(INSTALL_GTEST OFF CACHE BOOL "" FORCE)
-    FetchContent_MakeAvailable(googletest)
-    add_subdirectory(tests)
 endif()

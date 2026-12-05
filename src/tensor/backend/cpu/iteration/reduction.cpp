@@ -13,7 +13,7 @@ namespace minitensor::detail::cpu
 {
 ReductionPlan::ReductionPlan(const Shape &input_shape, const Layout &input_layout,
                              std::span<const size_type> reduced_axes)
-    : input_base_offset_{input_layout.offset()}, input_numel_{input_shape.numel()}
+    : input_base_offset_{input_layout.offset()}
 {
     if (input_layout.rank() != input_shape.rank())
     {
@@ -65,19 +65,9 @@ ReductionPlan::ReductionPlan(const Shape &input_shape, const Layout &input_layou
     coalesce_reduction_suffix();
 }
 
-ReductionPlan::size_type ReductionPlan::input_numel() const noexcept
-{
-    return input_numel_;
-}
-
 ReductionPlan::size_type ReductionPlan::output_size() const noexcept
 {
     return output_size_;
-}
-
-ReductionPlan::size_type ReductionPlan::reduction_size() const noexcept
-{
-    return reduction_size_;
 }
 
 void ReductionPlan::coalesce_reduction_suffix() noexcept
@@ -120,8 +110,4 @@ void ReductionPlan::coalesce_reduction_suffix() noexcept
     reduction_run_count_ = reduction_size_ / reduction_run_size_;
 }
 
-ReductionPlan::size_type ReductionPlan::ReductionRange::size() const noexcept
-{
-    return size_;
-}
 } // namespace minitensor::detail::cpu

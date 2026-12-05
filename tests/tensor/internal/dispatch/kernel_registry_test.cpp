@@ -6,7 +6,6 @@
 
 #include <gtest/gtest.h>
 
-#include "tensor/backend/cpu/cpu_runtime.hpp"
 #include "tensor/backend/device_runtime.hpp"
 #include "tensor/core/tensor_spec.hpp"
 #include "tensor/dispatch/kernel_key.hpp"
@@ -17,6 +16,7 @@
 #include "tensor/storage/materialization.hpp"
 #include "tensor/support/test_buffer.hpp"
 #include "tensor/support/test_primitive.hpp"
+#include "tensor/support/test_runtime.hpp"
 
 namespace minitensor::test
 {
@@ -42,7 +42,7 @@ TEST(KernelRegistryTest, RegistersAndRetrievesKernels)
     const detail::TensorSpec spec{Shape{}, DType::Float32, Device::cpu()};
     const detail::Materialization storage{make_test_buffer(sizeof(float)), detail::Layout{}};
     const detail::MutableTensorView output{spec, storage};
-    detail::cpu::CpuRuntime runtime;
+    TestRuntime runtime;
     const IdentitySpecPrimitive primitive;
     registry.get(key)(runtime, primitive, std::span<const detail::TensorView>{}, output);
     EXPECT_EQ(calls, 1);

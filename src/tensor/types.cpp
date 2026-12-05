@@ -5,9 +5,14 @@
 #include <limits>
 #include <span>
 #include <stdexcept>
+#include <string>
 #include <string_view>
 #include <utility>
 #include <vector>
+
+#ifdef ENABLE_CUDA
+#include "tensor/backend/cuda/device_query.hpp"
+#endif
 
 namespace minitensor
 {
@@ -122,5 +127,39 @@ std::string_view dtype_name(DType dtype)
         return "int64";
     }
     throw std::invalid_argument{"unrecognized dtype"};
+}
+
+std::uint32_t device_count(DeviceType type)
+{
+    switch (type)
+    {
+    case DeviceType::Cpu:
+        // Only a single CPU device is registered on initialization.
+        return 1;
+    case DeviceType::Cuda:
+#ifdef ENABLE_CUDA
+        return detail::cuda::cuda_device_count();
+#else
+        return 0;
+#endif
+    }
+    throw std::invalid_argument{"unrecognized device type"};
+}
+
+bool is_device_available(Device device)
+{
+    return device.index() < device_count(device.type());
+}
+
+std::string device_name(Device device)
+{
+    switch (device.type())
+    {
+    case DeviceType::Cpu:
+        return device.index() == 0 ? "cpu" : "cpu:" + std::to_string(device.index());
+    case DeviceType::Cuda:
+        return "cuda:" + std::to_string(device.index());
+    }
+    throw std::invalid_argument{"unrecognized device type"};
 }
 } // namespace minitensor
