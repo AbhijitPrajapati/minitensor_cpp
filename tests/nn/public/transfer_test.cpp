@@ -12,7 +12,7 @@
 #include "nn/support/parameter_trees.hpp"
 
 #ifdef MINITENSOR_TEST_ENABLE_CUDA
-#include "tensor/backend/cuda/support/device_test.hpp"
+#include "support/cuda_device_test.hpp"
 #endif
 
 namespace minitensor::nn::test

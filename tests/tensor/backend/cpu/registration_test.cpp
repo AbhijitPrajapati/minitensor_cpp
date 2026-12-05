@@ -56,6 +56,7 @@ TEST(CpuKernelRegistrationTest, RegistersEveryKernelBackedPrimitive)
     for (const detail::PrimitiveId primitive_id : primitive_ids)
     {
         EXPECT_TRUE(registry.contains(detail::KernelKey{primitive_id, DeviceType::Cpu})) << primitive_id.value();
+        EXPECT_FALSE(registry.contains(detail::KernelKey{primitive_id, DeviceType::Cuda})) << primitive_id.value();
     }
 }
 } // namespace minitensor::test

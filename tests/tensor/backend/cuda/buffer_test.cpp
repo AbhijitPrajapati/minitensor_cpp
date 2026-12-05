@@ -7,11 +7,13 @@
 #include <cuda_runtime_api.h>
 #include <gtest/gtest.h>
 
+#include "support/cuda_device_test.hpp"
 #include "tensor/backend/cuda/cuda_buffer.hpp"
-#include "tensor/backend/cuda/support/device_test.hpp"
 
 namespace minitensor::test
 {
+using CudaBufferDeviceTest = CudaDeviceTest;
+
 TEST(CudaBufferTest, RejectsNonCudaDevices)
 {
     EXPECT_THROW((detail::cuda::CudaBuffer{0, Device::cpu()}), std::invalid_argument);
@@ -35,7 +37,7 @@ TEST(CudaBufferTest, RepresentsAnEmptyBufferWithoutDeviceAllocation)
     EXPECT_EQ(const_buffer.data(), nullptr);
 }
 
-TEST_F(CudaDeviceTest, RejectsUnavailableDevicesAndRestoresTheCurrentDevice)
+TEST_F(CudaBufferDeviceTest, RejectsUnavailableDevicesAndRestoresTheCurrentDevice)
 {
     // Valid ordinals end at device_count_ - 1.
     EXPECT_THROW((detail::cuda::CudaBuffer{4, Device::cuda(static_cast<std::uint32_t>(device_count_))}),
@@ -47,7 +49,7 @@ TEST_F(CudaDeviceTest, RejectsUnavailableDevicesAndRestoresTheCurrentDevice)
     EXPECT_EQ(current_device, 0);
 }
 
-TEST_F(CudaDeviceTest, RestoresTheCurrentDeviceAfterAllocationAndDestruction)
+TEST_F(CudaBufferDeviceTest, RestoresTheCurrentDeviceAfterAllocationAndDestruction)
 {
     if (device_count_ < 2)
     {

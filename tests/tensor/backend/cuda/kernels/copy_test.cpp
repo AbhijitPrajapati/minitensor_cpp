@@ -1,6 +1,3 @@
-#include <minitensor/data.hpp>
-#include <minitensor/evaluation.hpp>
-#include <minitensor/ops/creation.hpp>
 #include <minitensor/types.hpp>
 
 #include <array>
@@ -15,7 +12,7 @@
 
 #include <gtest/gtest.h>
 
-#include "tensor/backend/cuda/support/device_test.hpp"
+#include "support/cuda_device_test.hpp"
 #include "tensor/backend/cuda/support/kernel_harness.hpp"
 #include "tensor/core/tensor_spec.hpp"
 #include "tensor/dispatch/tensor_view.hpp"
@@ -123,17 +120,6 @@ TEST_F(CudaCopyKernelTest, CopiesElementCountsThatAreNotMultiplesOfTheBlockSize)
         source[1 + 2 * index] = expected[index];
     }
     expect_copy<float>(Shape{1003}, detail::Layout{{2}, 1}, source, expected);
-}
-
-TEST_F(CudaCopyKernelTest, ReadsBackPublicCudaTensors)
-{
-    const Device device = Device::cuda();
-    const Tensor imported = from_data<float>({1, 2, 3}, Shape{3}, device);
-    EXPECT_EQ(to_vector<float>(imported), (std::vector<float>{1, 2, 3}));
-
-    const Tensor filled = full(Shape{2, 3}, 4.0F, TensorOptions{DType::Float32, device});
-    eval(filled);
-    EXPECT_EQ(to_vector<float>(filled), (std::vector<float>(6, 4.0F)));
 }
 
 TEST_F(CudaCopyKernelTest, ReshapeCopiesNoncontiguousInputsInLogicalOrder)

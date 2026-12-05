@@ -9,9 +9,9 @@
 #include <cuda_runtime_api.h>
 #include <gtest/gtest.h>
 
+#include "support/cuda_device_test.hpp"
 #include "tensor/backend/cuda/cuda_buffer.hpp"
 #include "tensor/backend/cuda/cuda_runtime.hpp"
-#include "tensor/backend/cuda/support/device_test.hpp"
 #include "tensor/support/test_buffer.hpp"
 
 namespace minitensor::test

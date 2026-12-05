@@ -1,4 +1,5 @@
 #include <minitensor/data.hpp>
+#include <minitensor/evaluation.hpp>
 #include <minitensor/ops/creation.hpp>
 #include <minitensor/ops/manipulation.hpp>
 #include <minitensor/tensor.hpp>
@@ -13,7 +14,7 @@
 #include <gtest/gtest.h>
 
 #ifdef MINITENSOR_TEST_ENABLE_CUDA
-#include "tensor/backend/cuda/support/device_test.hpp"
+#include "support/cuda_device_test.hpp"
 #endif
 
 namespace minitensor::test
@@ -98,6 +99,17 @@ TEST(DataTest, TransferReportsUnavailableDestinations)
 
 #ifdef MINITENSOR_TEST_ENABLE_CUDA
 using DataCudaTest = CudaDeviceTest;
+
+TEST_F(DataCudaTest, ReadsBackImportedAndEvaluatedTensors)
+{
+    const Device device = Device::cuda();
+    const Tensor imported = from_data<float>({1, 2, 3}, Shape{3}, device);
+    EXPECT_EQ(to_vector<float>(imported), (std::vector<float>{1, 2, 3}));
+
+    const Tensor filled = full(Shape{2, 3}, 4.0F, TensorOptions{DType::Float32, device});
+    eval(filled);
+    EXPECT_EQ(to_vector<float>(filled), (std::vector<float>(6, 4.0F)));
+}
 
 TEST_F(DataCudaTest, TransfersHostDataAndLazyTensorsToCuda)
 {

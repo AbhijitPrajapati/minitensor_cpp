@@ -12,7 +12,7 @@
 
 #include <gtest/gtest.h>
 
-#include "tensor/backend/cuda/support/device_test.hpp"
+#include "support/cuda_device_test.hpp"
 #include "tensor/backend/cuda/support/kernel_harness.hpp"
 #include "tensor/core/tensor_spec.hpp"
 #include "tensor/dispatch/tensor_view.hpp"

@@ -40,24 +40,31 @@ minitensor_add_test_executable(
     tensor/public/host_scalar_test.cpp
     tensor/public/tensor_test.cpp
     tensor/public/creation_test.cpp
-    tensor/public/elementwise_test.cpp
-    tensor/public/manipulation_test.cpp
-    tensor/public/reduction_test.cpp
-    tensor/public/linalg_test.cpp
     tensor/public/data_test.cpp
     tensor/public/evaluation_test.cpp
     tensor/public/random_test.cpp
-    tensor/public/autograd_test.cpp
+)
+
+set(minitensor_tensor_conformance_sources
+    tensor/public/conformance/creation_test.cpp
+    tensor/public/conformance/elementwise_test.cpp
+    tensor/public/conformance/manipulation_test.cpp
+    tensor/public/conformance/reduction_test.cpp
+    tensor/public/conformance/linalg_test.cpp
+    tensor/public/conformance/random_test.cpp
+    tensor/public/conformance/evaluation_test.cpp
+    tensor/public/conformance/autograd/gradients_test.cpp
+    tensor/public/conformance/autograd/elementwise_test.cpp
+    tensor/public/conformance/autograd/linalg_test.cpp
+    tensor/public/conformance/autograd/manipulation_test.cpp
+    tensor/public/conformance/autograd/reduction_test.cpp
 )
 
 minitensor_add_test_executable(
     minitensor_tensor_conformance_cpu_tests
     tensor.conformance.cpu
-    "tensor;conformance;cpu"
-    tensor/conformance/autograd/elementwise_test.cpp
-    tensor/conformance/autograd/linalg_test.cpp
-    tensor/conformance/autograd/manipulation_test.cpp
-    tensor/conformance/autograd/reduction_test.cpp
+    "tensor;public;conformance;cpu"
+    ${minitensor_tensor_conformance_sources}
 )
 target_compile_definitions(
     minitensor_tensor_conformance_cpu_tests
@@ -129,6 +136,17 @@ target_include_directories(
 )
 
 if(ENABLE_CUDA)
+    minitensor_add_test_executable(
+        minitensor_tensor_conformance_cuda_tests
+        tensor.conformance.cuda
+        "tensor;public;conformance;cuda"
+        ${minitensor_tensor_conformance_sources}
+    )
+    target_compile_definitions(
+        minitensor_tensor_conformance_cuda_tests
+        PRIVATE MINITENSOR_TEST_CONFORMANCE_CUDA
+    )
+
     # Link CUDA to the tests that require it.
     target_compile_definitions(minitensor_nn_public_tests PRIVATE MINITENSOR_TEST_ENABLE_CUDA=1)
     target_link_libraries(minitensor_nn_public_tests PRIVATE CUDA::cudart)
@@ -143,12 +161,14 @@ if(ENABLE_CUDA)
         tensor/backend/cuda/runtime_test.cpp
         tensor/backend/cuda/buffer_test.cpp
         tensor/backend/cuda/registration_test.cpp
-        tensor/backend/cuda/strided_test.cpp
-        tensor/backend/cuda/creation_test.cpp
-        tensor/backend/cuda/elementwise_test.cpp
-        tensor/backend/cuda/linalg_test.cpp
-        tensor/backend/cuda/reduction_test.cpp
-        tensor/backend/cuda/copy_test.cpp
+        tensor/backend/cuda/iteration/strided_test.cpp
+        tensor/backend/cuda/iteration/reduction_test.cpp
+        tensor/backend/cuda/detail/metadata_test.cpp
+        tensor/backend/cuda/kernels/creation_test.cpp
+        tensor/backend/cuda/kernels/elementwise_test.cpp
+        tensor/backend/cuda/kernels/copy_test.cpp
+        tensor/backend/cuda/kernels/reduction_test.cpp
+        tensor/backend/cuda/kernels/linalg_test.cpp
     )
 
     target_include_directories(

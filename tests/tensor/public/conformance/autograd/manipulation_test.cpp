@@ -14,16 +14,18 @@
 
 #include <gtest/gtest.h>
 
-#include "tensor/conformance/backend.hpp"
+#include "tensor/public/conformance/backend.hpp"
 #include "tensor/support/tensor_assertions.hpp"
 
 namespace minitensor::test::conformance
 {
-TEST(ManipulationAutogradTest, InvertsReshapeAndPermutation)
+using ManipulationAutogradTest = BackendTest;
+
+TEST_F(ManipulationAutogradTest, InvertsReshapeAndPermutation)
 {
-    const Tensor input = from_data({1.0F, 2.0F, 3.0F, 4.0F, 5.0F, 6.0F}, Shape{2, 3});
+    const Tensor input = make_tensor({1.0F, 2.0F, 3.0F, 4.0F, 5.0F, 6.0F}, Shape{2, 3});
     const Tensor output = permute(reshape(input, Shape{3, 2}), {1, 0});
-    const Tensor seed = from_data({1.0F, 2.0F, 3.0F, 4.0F, 5.0F, 6.0F}, Shape{2, 3});
+    const Tensor seed = make_tensor({1.0F, 2.0F, 3.0F, 4.0F, 5.0F, 6.0F}, Shape{2, 3});
     const Tensor result = vjp(output, input, seed).front();
     const std::array<float, 6> expected{1.0F, 4.0F, 2.0F, 5.0F, 3.0F, 6.0F};
 
@@ -31,19 +33,19 @@ TEST(ManipulationAutogradTest, InvertsReshapeAndPermutation)
     expect_tensor_eq(result, expected);
 }
 
-TEST(ManipulationAutogradTest, PropagatesThroughContiguousCopies)
+TEST_F(ManipulationAutogradTest, PropagatesThroughContiguousCopies)
 {
-    const Tensor input = from_data({1.0F, 2.0F, 3.0F, 4.0F, 5.0F, 6.0F}, Shape{2, 3});
+    const Tensor input = make_tensor({1.0F, 2.0F, 3.0F, 4.0F, 5.0F, 6.0F}, Shape{2, 3});
     const Tensor gradient = grad(sum(contiguous(transpose(input))), input).front();
     const std::array<float, 6> expected{1.0F, 1.0F, 1.0F, 1.0F, 1.0F, 1.0F};
     expect_tensor_eq(gradient, expected);
 }
 
-TEST(ManipulationAutogradTest, ReducesBroadcastCotangents)
+TEST_F(ManipulationAutogradTest, ReducesBroadcastCotangents)
 {
-    const Tensor input = from_data({10.0F, 20.0F, 30.0F}, Shape{1, 3});
+    const Tensor input = make_tensor({10.0F, 20.0F, 30.0F}, Shape{1, 3});
     const Tensor output = broadcast_to(input, Shape{2, 3});
-    const Tensor seed = from_data({1.0F, 2.0F, 3.0F, 4.0F, 5.0F, 6.0F}, Shape{2, 3});
+    const Tensor seed = make_tensor({1.0F, 2.0F, 3.0F, 4.0F, 5.0F, 6.0F}, Shape{2, 3});
     const Tensor result = vjp(output, input, seed).front();
     const std::array<float, 3> expected{5.0F, 7.0F, 9.0F};
 
@@ -51,21 +53,21 @@ TEST(ManipulationAutogradTest, ReducesBroadcastCotangents)
     expect_tensor_eq(result, expected);
 }
 
-TEST(ManipulationAutogradTest, ScattersSliceCotangents)
+TEST_F(ManipulationAutogradTest, ScattersSliceCotangents)
 {
-    const Tensor input = from_data({1.0F, 2.0F, 3.0F, 4.0F, 5.0F, 6.0F}, Shape{2, 3});
+    const Tensor input = make_tensor({1.0F, 2.0F, 3.0F, 4.0F, 5.0F, 6.0F}, Shape{2, 3});
     const Tensor output = slice(input, -1, std::nullopt, std::nullopt, -1);
-    const Tensor seed = from_data({1.0F, 2.0F, 3.0F, 4.0F, 5.0F, 6.0F}, Shape{2, 3});
+    const Tensor seed = make_tensor({1.0F, 2.0F, 3.0F, 4.0F, 5.0F, 6.0F}, Shape{2, 3});
     const Tensor result = vjp(output, input, seed).front();
     const std::array<float, 6> expected{3.0F, 2.0F, 1.0F, 6.0F, 5.0F, 4.0F};
     expect_tensor_eq(result, expected);
 }
 
-TEST(ManipulationAutogradTest, ScattersSelectCotangents)
+TEST_F(ManipulationAutogradTest, ScattersSelectCotangents)
 {
-    const Tensor input = full(Shape{2, 3, 2}, 0.0F);
+    const Tensor input = make_full(Shape{2, 3, 2}, 0.0F);
     const Tensor output = select(input, 1, 1);
-    const Tensor seed = from_data({1.0F, 2.0F, 3.0F, 4.0F}, Shape{2, 2});
+    const Tensor seed = make_tensor({1.0F, 2.0F, 3.0F, 4.0F}, Shape{2, 2});
     const Tensor result = vjp(output, input, seed).front();
     const std::array<float, 12> expected{0.0F, 0.0F, 1.0F, 2.0F, 0.0F, 0.0F, 0.0F, 0.0F, 3.0F, 4.0F, 0.0F, 0.0F};
 
@@ -73,22 +75,22 @@ TEST(ManipulationAutogradTest, ScattersSelectCotangents)
     expect_tensor_eq(result, expected);
 }
 
-TEST(ManipulationAutogradTest, ZeroFillsAnEmptySliceCotangent)
+TEST_F(ManipulationAutogradTest, ZeroFillsAnEmptySliceCotangent)
 {
-    const Tensor input = full(Shape{2, 3}, 1.0F);
+    const Tensor input = make_full(Shape{2, 3}, 1.0F);
     const Tensor output = slice(input, 1, 1, 1);
-    const Tensor seed = full(Shape{2, 0}, 1.0F);
+    const Tensor seed = make_full(Shape{2, 0}, 1.0F);
     const Tensor result = vjp(output, input, seed).front();
     const std::array<float, 6> expected{};
     expect_tensor_eq(result, expected);
 }
 
-TEST(ManipulationAutogradTest, AccumulatesRepeatedGatherCotangents)
+TEST_F(ManipulationAutogradTest, AccumulatesRepeatedGatherCotangents)
 {
-    const Tensor input = full(Shape{2, 4}, 0.0F);
-    const Tensor indices = from_data(std::initializer_list<std::int64_t>{1, 1, 3, 0, 2, 2}, Shape{2, 3});
+    const Tensor input = make_full(Shape{2, 4}, 0.0F);
+    const Tensor indices = make_tensor(std::initializer_list<std::int64_t>{1, 1, 3, 0, 2, 2}, Shape{2, 3});
     const Tensor output = gather(input, 1, indices);
-    const Tensor seed = from_data({1.0F, 2.0F, 3.0F, 4.0F, 5.0F, 6.0F}, Shape{2, 3});
+    const Tensor seed = make_tensor({1.0F, 2.0F, 3.0F, 4.0F, 5.0F, 6.0F}, Shape{2, 3});
     const Tensor result = vjp(output, input, seed).front();
     const std::array<float, 8> expected{0.0F, 3.0F, 0.0F, 3.0F, 4.0F, 0.0F, 11.0F, 0.0F};
 
@@ -96,13 +98,13 @@ TEST(ManipulationAutogradTest, AccumulatesRepeatedGatherCotangents)
     expect_tensor_eq(result, expected);
 }
 
-TEST(ManipulationAutogradTest, SplitsConcatenationCotangents)
+TEST_F(ManipulationAutogradTest, SplitsConcatenationCotangents)
 {
-    const Tensor lhs = full(Shape{2, 1}, 0.0F);
-    const Tensor rhs = full(Shape{2, 2}, 0.0F);
+    const Tensor lhs = make_full(Shape{2, 1}, 0.0F);
+    const Tensor rhs = make_full(Shape{2, 2}, 0.0F);
     const std::array<Tensor, 2> inputs{lhs, rhs};
     const Tensor output = concatenate(inputs, 1);
-    const Tensor seed = from_data({1.0F, 2.0F, 3.0F, 4.0F, 5.0F, 6.0F}, Shape{2, 3});
+    const Tensor seed = make_tensor({1.0F, 2.0F, 3.0F, 4.0F, 5.0F, 6.0F}, Shape{2, 3});
     const std::vector<Tensor> results = vjp(output, inputs, seed);
 
     ASSERT_EQ(results.size(), 2);

@@ -12,15 +12,17 @@
 
 #include <gtest/gtest.h>
 
-#include "tensor/conformance/backend.hpp"
+#include "tensor/public/conformance/backend.hpp"
 #include "tensor/support/tensor_assertions.hpp"
 
 namespace minitensor::test::conformance
 {
-TEST(ElementwiseAutogradTest, AccumulatesAndReducesBroadcastContributions)
+using ElementwiseAutogradTest = BackendTest;
+
+TEST_F(ElementwiseAutogradTest, AccumulatesAndReducesBroadcastContributions)
 {
-    const Tensor lhs = from_data({1.0F, 2.0F}, Shape{2, 1});
-    const Tensor rhs = from_data({10.0F, 20.0F, 30.0F}, Shape{1, 3});
+    const Tensor lhs = make_tensor({1.0F, 2.0F}, Shape{2, 1});
+    const Tensor rhs = make_tensor({10.0F, 20.0F, 30.0F}, Shape{1, 3});
     const std::array<Tensor, 2> inputs{lhs, rhs};
     const std::vector<Tensor> gradients = grad(sum(lhs * rhs + lhs), inputs);
 
@@ -33,10 +35,10 @@ TEST(ElementwiseAutogradTest, AccumulatesAndReducesBroadcastContributions)
     expect_tensor_eq(gradients[1], rhs_expected);
 }
 
-TEST(ElementwiseAutogradTest, DifferentiatesSubtractionAndDivisionWithBroadcasting)
+TEST_F(ElementwiseAutogradTest, DifferentiatesSubtractionAndDivisionWithBroadcasting)
 {
-    const Tensor dividend = from_data({2.0F, 4.0F}, Shape{2, 1});
-    const Tensor divisor = from_data({1.0F, 2.0F, 4.0F}, Shape{1, 3});
+    const Tensor dividend = make_tensor({2.0F, 4.0F}, Shape{2, 1});
+    const Tensor divisor = make_tensor({1.0F, 2.0F, 4.0F}, Shape{1, 3});
     const std::array<Tensor, 2> inputs{dividend, divisor};
     const std::vector<Tensor> gradients = grad(sum(dividend / divisor - dividend), inputs);
 
@@ -109,13 +111,13 @@ std::string unary_rule_name(const testing::TestParamInfo<UnaryRule> &info)
 }
 } // namespace
 
-class UnaryAutogradTest : public testing::TestWithParam<UnaryRule>
+class UnaryAutogradTest : public BackendTest, public testing::WithParamInterface<UnaryRule>
 {
 };
 
 TEST_P(UnaryAutogradTest, AppliesTheAnalyticalRule)
 {
-    const Tensor input = from_data({1.0F, 2.0F}, Shape{2});
+    const Tensor input = make_tensor({1.0F, 2.0F}, Shape{2});
     const Tensor gradient = grad(sum(apply(GetParam(), input)), input).front();
     std::array<float, 2> expected{};
 
@@ -164,10 +166,10 @@ INSTANTIATE_TEST_SUITE_P(AllRules, UnaryAutogradTest,
                                          UnaryRule::Sign, UnaryRule::Sigmoid),
                          unary_rule_name);
 
-TEST(ElementwiseAutogradTest, LogAddExpReducesBroadcastContributions)
+TEST_F(ElementwiseAutogradTest, LogAddExpReducesBroadcastContributions)
 {
-    const Tensor lhs = from_data({0.0F, 2.0F}, Shape{2, 1});
-    const Tensor rhs = from_data({0.0F, 1.0F}, Shape{1, 2});
+    const Tensor lhs = make_tensor({0.0F, 2.0F}, Shape{2, 1});
+    const Tensor rhs = make_tensor({0.0F, 1.0F}, Shape{1, 2});
     const std::array<Tensor, 2> inputs{lhs, rhs};
     const std::vector<Tensor> gradients = grad(sum(logaddexp(lhs, rhs)), inputs);
 
@@ -177,28 +179,28 @@ TEST(ElementwiseAutogradTest, LogAddExpReducesBroadcastContributions)
     expect_tensor_near(gradients[1], rhs_expected);
 }
 
-TEST(ElementwiseAutogradTest, LogAddExpPreservesSmallDominatedGradient)
+TEST_F(ElementwiseAutogradTest, LogAddExpPreservesSmallDominatedGradient)
 {
-    const Tensor lhs = from_data({20.0F}, Shape{});
-    const Tensor rhs = from_data({0.0F}, Shape{});
+    const Tensor lhs = make_tensor({20.0F}, Shape{});
+    const Tensor rhs = make_tensor({0.0F}, Shape{});
     const Tensor rhs_gradient = grad(logaddexp(lhs, rhs), rhs).front();
 
     EXPECT_NEAR(item(rhs_gradient), 2.0611537E-9F, 1.0E-12F);
 }
 
-TEST(ElementwiseAutogradTest, AbsoluteValueUsesZeroSubgradientAtOrigin)
+TEST_F(ElementwiseAutogradTest, AbsoluteValueUsesZeroSubgradientAtOrigin)
 {
-    const Tensor input = from_data({-2.0F, 0.0F, 3.0F}, Shape{3});
-    const Tensor weights = from_data({2.0F, 3.0F, 4.0F}, Shape{3});
+    const Tensor input = make_tensor({-2.0F, 0.0F, 3.0F}, Shape{3});
+    const Tensor weights = make_tensor({2.0F, 3.0F, 4.0F}, Shape{3});
     const Tensor gradient = grad(sum(abs(input) * weights), input).front();
 
     const std::array<float, 3> expected{-2.0F, 0.0F, 4.0F};
     expect_tensor_eq(gradient, expected);
 }
 
-TEST(ElementwiseAutogradTest, PreservesScalarLeftOperandOrder)
+TEST_F(ElementwiseAutogradTest, PreservesScalarLeftOperandOrder)
 {
-    const Tensor input = from_data({1.0F, 2.0F}, Shape{2});
+    const Tensor input = make_tensor({1.0F, 2.0F}, Shape{2});
     const Tensor gradient = grad(sum(4.0F / input), input).front();
     const std::array<float, 2> expected{-4.0F, -1.0F};
     expect_tensor_near(gradient, expected);
