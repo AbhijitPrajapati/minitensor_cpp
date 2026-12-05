@@ -10,7 +10,7 @@ See [`demo.cpp`](demo.cpp) for a complete training demonstration of a composite 
 
 ## Building
 
-MiniTensor requires a C++20 compiler, CMake 3.24 or newer, and Ninja. The included CMake presets support GCC, Clang, and MSVC.
+MiniTensor requires a C++20 compiler and CMake 3.24 or newer. The included CMake presets use Ninja and support GCC, Clang, and MSVC.
 
 ```powershell
 cmake --preset gcc-release
@@ -29,6 +29,17 @@ The training demonstration can be run with:
 On Linux or macOS, use `./build/gcc-release/minitensor_demo`. Replace `gcc-release` in the path with the preset you used.
 
 GoogleTest is downloaded by CMake when the test suite is configured.
+
+## Using as a Library
+
+With this repository at `external/minitensor`, link an existing target to MiniTensor:
+
+```cmake
+add_subdirectory(external/minitensor)
+target_link_libraries(my_app PRIVATE minitensor::minitensor)
+```
+
+Include `<minitensor/minitensor.hpp>` to use the public API. The demo and tests are built only when MiniTensor is the top-level project. CUDA is disabled by default; configure the parent project with `-DENABLE_CUDA=ON` to enable it.
 
 ## Current Scope
 

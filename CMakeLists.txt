@@ -1,8 +1,10 @@
 cmake_minimum_required(VERSION 3.24...4.0)
 
-set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
-
 project(minitensor_cpp VERSION 0.1.0 LANGUAGES CXX)
+
+if(PROJECT_IS_TOP_LEVEL)
+    set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
+endif()
 
 # CUDA configuration
 option(ENABLE_CUDA "Build the CUDA backend" OFF)
@@ -34,6 +36,7 @@ endif()
 
 # STATIC -> static library (linked at compile time)
 add_library(minitensor STATIC)
+add_library(minitensor::minitensor ALIAS minitensor)
 
 if(ENABLE_CUDA)
     # Link the CUDA runtime.
@@ -181,24 +184,25 @@ target_compile_options(minitensor PRIVATE
     "$<$<COMPILE_LANG_AND_ID:CXX,GNU,Clang,AppleClang>:-Wall;-Wextra;-Wpedantic>"
 )
 
-# Add demo executable
-add_executable(minitensor_demo demo.cpp)
-# Link demo executable to library
-target_link_libraries(minitensor_demo PRIVATE minitensor)
+if(PROJECT_IS_TOP_LEVEL)
+    # Add demo executable
+    add_executable(minitensor_demo demo.cpp)
+    target_link_libraries(minitensor_demo PRIVATE minitensor::minitensor)
 
-# Enable testing with CTest
-include(CTest)
-if(BUILD_TESTING)
-    # Fetch GoogleTest
-    include(FetchContent)
-    FetchContent_Declare(
-        googletest
-        URL https://github.com/google/googletest/archive/refs/tags/v1.18.0.zip
-    )
-    if(MSVC)
-        set(gtest_force_shared_crt ON CACHE BOOL "" FORCE)
+    # Enable testing with CTest
+    include(CTest)
+    if(BUILD_TESTING)
+        # Fetch GoogleTest
+        include(FetchContent)
+        FetchContent_Declare(
+            googletest
+            URL https://github.com/google/googletest/archive/refs/tags/v1.18.0.zip
+        )
+        if(MSVC)
+            set(gtest_force_shared_crt ON CACHE BOOL "" FORCE)
+        endif()
+        set(INSTALL_GTEST OFF CACHE BOOL "" FORCE)
+        FetchContent_MakeAvailable(googletest)
+        add_subdirectory(tests)
     endif()
-    set(INSTALL_GTEST OFF CACHE BOOL "" FORCE)
-    FetchContent_MakeAvailable(googletest)
-    add_subdirectory(tests)
 endif()

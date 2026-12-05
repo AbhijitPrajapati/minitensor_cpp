@@ -6,8 +6,7 @@
 #include "nn/loss.hpp"
 #include "nn/modules.hpp"
 #include "nn/optimizers.hpp"
-#include "nn/parameter.hpp"
-#include "nn/parameter_tree.hpp"
+#include "nn/parameters.hpp"
 #include "nn/transfer.hpp"
 // IWYU pragma: end_exports
 
